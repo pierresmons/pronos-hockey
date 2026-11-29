@@ -919,7 +919,7 @@
   :root[data-theme="light"] .match-card, :root[data-theme="light"] .admin-form, :root[data-theme="light"] .fav-card, :root[data-theme="light"] .stat-card{box-shadow:var(--shadow);}
   :root[data-theme="light"] .sheet-backdrop{background:rgba(11,37,71,.35);}
   :root[data-theme="light"] .tabs{box-shadow:0 -1px 8px rgba(11,37,71,.08);}
-  :root[data-theme="light"] .mbar{box-shadow:0 4px 8px rgba(11,37,71,.06);}
+  :root[data-theme="light"].scrolled .mbar{box-shadow:0 10px 10px -10px rgba(11,37,71,.25);}
   :root[data-theme="light"] .surf-btn.active, :root[data-theme="light"] .vs-btn.active, :root[data-theme="light"] .joker-btn.on,
   :root[data-theme="light"] .xp-joker.on, :root[data-theme="light"] .joker-badge, :root[data-theme="light"] .invite-btn.copy .ib-ico{color:#fff;}
   /* ================= v2 ================= */
@@ -1405,7 +1405,9 @@ img.club-ologo{width:18px;height:18px;object-fit:contain;margin:0;border-radius:
 .club-tm.me em{background:#f0a93b;color:#0a1420;font-weight:800;border-radius:999px;padding:2px 9px;line-height:1.3;}
 
 /* V3.3 : barre de filtres fixe (fiche equipe, page club) */
-.mbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--bg);margin:0 -20px 12px;padding:8px 20px 8px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--line);box-shadow:0 6px 12px rgba(0,0,0,.25);}
+.mbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--bg);margin:0 -20px 12px;padding:8px 20px 8px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid transparent;box-shadow:none;transition:box-shadow .15s,border-color .15s;}
+/* 29/11 : au repos la barre se fond dans la page ; trait et ombre (vers le bas seulement) quand on a défilé */
+html.scrolled .mbar{border-bottom-color:var(--line);box-shadow:0 10px 10px -10px rgba(0,0,0,.45);}
 .mbar-r{display:flex;align-items:center;gap:8px;}
 @media (max-width:600px){.mbar{margin:0 -14px 12px;padding:8px 14px 8px;}}
 .mbar .back{flex:none;margin:0;}
@@ -3722,9 +3724,8 @@ renderFavBlock = (function(orig){ return function(){
   state.surf = fs;
   var hidden = 0;
   try{ h = orig(); hidden = myFavs().filter(function(t){ return !withAllData(function(){ return teamSurfaces(t, srcMatches()).length; }); }).length; } finally { state.surf = keep; }
-  var tog = '<div class="seg fav-surf">' + [["out","Outdoor"],["in","Indoor"]].map(function(o){
-    return '<button class="seg-btn' + (fs === o[0] ? ' on' : '') + '" data-action="fav-surf" data-surf="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>' +
-    (hidden ? '<p class="points-sub" style="margin:0 0 8px;">' + hidden + ' équipe' + (hidden > 1 ? 's' : '') + ' sans match ' + (fs === "in" ? "indoor" : "outdoor") + ' cette saison.</p>' : '');
+  /* V3.17 : plus de bascule ici, la pastille du haut choisit la surface pour toute l'app */
+  var tog = (hidden ? '<p class="points-sub" style="margin:0 0 8px;">' + hidden + ' équipe' + (hidden > 1 ? 's' : '') + ' sans match ' + (fs === "in" ? "indoor" : "outdoor") + ' cette saison.</p>' : '');
   var title = '<h2 class="section-title" style="font-size:18px;margin-top:4px;">Mes équipes &#9733;</h2>';
   if(myFavs().length && h.indexOf(title) !== -1) h = h.replace(title, title + tog);
   var clubs = myClubs();
@@ -5723,6 +5724,7 @@ function bellHtml(m, label){
 function setTabsH(){ try{ var t = document.querySelector("nav.tabs"); if(t && getComputedStyle(t).position === "sticky") document.documentElement.style.setProperty("--tabs-h", t.offsetHeight + "px"); }catch(e){} }
 render = (function(orig){ return function(){ var r = orig.apply(this, arguments); setTabsH(); return r; }; })(render);
 window.addEventListener("resize", setTabsH);
+(function(){ var f = function(){ document.documentElement.classList.toggle("scrolled", (window.scrollY || 0) > 4); }; window.addEventListener("scroll", f, {passive:true}); f(); })();
 
 /* V3.14 : barre fixe du classement des clubs (Retour + Outdoor/Indoor, puis tri) */
 crSurfSeg = function(){ return ""; };
