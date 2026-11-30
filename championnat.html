@@ -920,6 +920,7 @@
   :root[data-theme="light"] .match-card, :root[data-theme="light"] .admin-form, :root[data-theme="light"] .fav-card, :root[data-theme="light"] .stat-card{box-shadow:var(--shadow);}
   :root[data-theme="light"] .sheet-backdrop{background:rgba(11,37,71,.35);}
   :root[data-theme="light"] .tabs{box-shadow:0 -1px 8px rgba(11,37,71,.08);}
+  :root[data-theme="light"].scrolled .mbar{box-shadow:0 10px 10px -10px rgba(11,37,71,.25);}
   :root[data-theme="light"] .surf-btn.active, :root[data-theme="light"] .vs-btn.active, :root[data-theme="light"] .joker-btn.on,
   :root[data-theme="light"] .xp-joker.on, :root[data-theme="light"] .joker-badge, :root[data-theme="light"] .invite-btn.copy .ib-ico{color:#fff;}
   /* ================= v2 ================= */
@@ -927,6 +928,13 @@
   .top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;background:linear-gradient(180deg,#0c1c2c 0%,#0a1420 100%);border-bottom:2px solid var(--red);
        --ice:#eaf6fb;--ice-dim:#93aec2;--line:#24425e;--panel-2:#16293d;color:var(--ice);}
   .top-l{min-width:0;}
+  .top-room-row{display:flex;align-items:center;gap:8px;margin-top:3px;min-width:0;}
+  .top-room-row .top-room{margin-top:0;}
+  .gsurf{display:inline-flex;align-items:center;gap:5px;flex:none;border:0;border-radius:999px;padding:2px 9px;background:transparent;border:1px solid var(--line);color:var(--ice);font-family:var(--font-body);font-weight:800;font-size:11.5px;cursor:pointer;position:relative;}
+  .gsurf .sw{opacity:.65;font-weight:600;}
+  .gsurf .gs-c{width:8px;height:8px;border-radius:50%;background:#2fae66;}
+  .gsurf.in .gs-c{background:#4d8ff0;}
+  .gsurf .gs-dot{position:absolute;top:-3px;right:-3px;min-width:15px;height:15px;border-radius:8px;background:var(--red);color:#fff;font-size:10px;line-height:15px;padding:0 3px;}
   .brand{font-family:var(--font-display);font-size:26px;line-height:1;text-transform:uppercase;letter-spacing:.01em;}
   .brand span{color:var(--red);}
   .top-room{font-family:var(--font-mono);font-size:10.5px;color:var(--ice-dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -1400,8 +1408,11 @@ img.club-ologo{width:18px;height:18px;object-fit:contain;margin:0;border-radius:
 .club-tm.me em{background:#f0a93b;color:#0a1420;font-weight:800;border-radius:999px;padding:2px 9px;line-height:1.3;}
 
 /* V3.3 : barre de filtres fixe (fiche equipe, page club) */
-.mbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--bg);margin:0 -16px 12px;padding:8px 16px 8px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--line);box-shadow:0 6px 12px rgba(0,0,0,.25);}
+.mbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--bg);margin:0 -20px 12px;padding:8px 20px 8px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid transparent;box-shadow:none;transition:box-shadow .15s,border-color .15s;}
+/* 29/11 : au repos la barre se fond dans la page ; trait et ombre (vers le bas seulement) quand on a défilé */
+html.scrolled .mbar{border-bottom-color:var(--line);box-shadow:0 10px 10px -10px rgba(0,0,0,.45);}
 .mbar-r{display:flex;align-items:center;gap:8px;}
+@media (max-width:600px){.mbar{margin:0 -14px 12px;padding:8px 14px 8px;}}
 .mbar .back{flex:none;margin:0;}
 .mbar .seg{margin:0;}
 .mbar .mseg{flex:1;}
@@ -1435,6 +1446,23 @@ img.club-ologo{width:18px;height:18px;object-fit:contain;margin:0;border-radius:
 /* V3.6 : cloche des matchs suivis */
 .bell{display:inline-flex;align-items:center;gap:3px;margin-left:8px;color:var(--ice-faint,#5f7c92);cursor:pointer;vertical-align:middle;padding:2px;border-radius:6px;}
 .bell.on{color:var(--gold,#f0a93b);}
+.ws-list{display:flex;flex-direction:column;gap:8px;}
+.ws-club{display:flex;align-items:center;gap:8px;margin:8px 2px 0;font-weight:800;font-size:14px;color:var(--ice);}
+.ws-club:first-child{margin-top:0;}
+.ws-club .logo{width:20px;height:20px;}
+.ws-club .ws-n{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--ice-dim);font-weight:700;}
+.ws-head{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;padding:4px 0 8px;margin:4px 0 6px;color:var(--ice);font-family:var(--font-display);font-size:22px;font-weight:700;text-transform:uppercase;letter-spacing:.01em;cursor:pointer;text-align:left;}
+.ws-head span:first-child{display:inline-flex;align-items:center;gap:8px;}
+.ws-head svg{width:18px;height:18px;}
+.ws-chev{font-family:var(--font-body);font-size:14px;color:var(--ice-dim);}
+.ws-row{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;cursor:pointer;}
+.ws-row .ws-bell{margin:0;padding:4px;}
+.ws-row .ws-bell svg{width:20px;height:20px;}
+.ws-mid{flex:1;min-width:0;display:flex;flex-direction:column;}
+.ws-l1{font-size:11.5px;color:var(--ice-dim);}
+.ws-l2{font-weight:700;line-height:1.25;}
+.ws-r{font-family:var(--font-mono);font-weight:700;font-size:12px;background:var(--input-bg);border-radius:6px;padding:2px 8px;white-space:nowrap;}
+.ws-tag{font-size:10px;font-weight:800;border-radius:6px;padding:1px 5px;background:var(--line);color:var(--ice);margin-left:4px;}
 .club-time .bell{margin:0 0 0 4px;}
 .bell-l{font-size:12px;border:1px solid var(--line);padding:2px 8px;margin-left:10px;}
 .bell-l.on{border-color:var(--gold,#f0a93b);}
@@ -1804,6 +1832,7 @@ function playerTotals(filterFn){
   state.players.forEach(function(p){ totals[p] = {points:0, exact:0, correct:0, played:0}; });
   state.matches.forEach(function(m){
     if(!hasScore(m)) return;
+    if(!lbOk(m)) return;
     if(filterFn && !filterFn(m)) return;
     var preds = state.predictions[m.id] || {};
     Object.keys(preds).forEach(function(p){
@@ -2121,8 +2150,9 @@ function updateMissingBadge(){
   if(b){ b.textContent = n; b.style.display = n ? "" : "none"; }
 }
 function weekKey(iso){ var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return localIso(d); }
-function jokerMatchOf(who, wk){
-  return state.matches.find(function(m){ var p = myPred(m, who); return p && p.j && m.date && weekKey(m.date) === wk; }) || null;
+function jokerMatchOf(who, wk, surf){
+  /* V3.17 : un joker par semaine et par surface (surf = "in" / "out" ; absent = surface affichee) */
+  return state.matches.find(function(m){ var p = myPred(m, who); return p && p.j && m.date && weekKey(m.date) === wk && inSurf(m, surf); }) || null;
 }
 function kickoff(m){ return m.date ? new Date(m.date + "T" + (m.time || "12:00") + ":00").getTime() : null; }
 function withAllData(fn){
@@ -2280,7 +2310,7 @@ function staleBanner(){
     '<span class="stale-sub">Depuis le nouveau site hockey.be (25/11/2026), tous les scores passent par le robot.</span>' +
     '<a class="btn btn-sm" href="' + ROBOT_URL + '" target="_blank" rel="noopener">Relancer le robot (GitHub)</a></div>';
 }
-function isIndoorPid(pid){ return / Indoor( |$)/.test(poolName(pid)); }
+function isIndoorPid(pid){ return /\bIndoor\b/.test(poolName(pid)); }   /* 28/11 : aussi « ... HWB (Indoor) » */
 function surfOfPid(pid){ return isIndoorPid(pid) ? "in" : "out"; }
 var SURF_LABEL = {out:"Outdoor", "in":"Indoor"};
 function teamSurfaces(team, list){
@@ -2288,6 +2318,19 @@ function teamSurfaces(team, list){
   return ["out", "in"].filter(function(k){ return s[k] && (!state.surf || state.surf === k); });
 }
 function surfOk(pid){ return !state.surf || (state.surf === "in") === isIndoorPid(pid); }
+/* ===================== V3.17 (test) : Outdoor / Indoor séparés dans toute l'app (demande de Piet, 26/11/2026) ===================== */
+/* Une surface pour toute l'app (pastille en haut). Par défaut indoor de décembre à février ; le choix manuel est
+   retenu sur l'appareil jusqu'au prochain changement de période (favSurfNow / setFavSurf, déjà utilisés par Mes équipes). */
+function gSurf(){ return favSurfNow(); }
+function inSurf(m, surf){ return isIndoorMatch(m) === ((surf || gSurf()) === "in"); }
+var LB_SURF = false;   /* vrai pendant le calcul du classement : playerTotals / playerStats / rankHistory filtrent la surface */
+function lbOk(m){ return !LB_SURF || state.lbTotal || inSurf(m); }
+function gsurfPill(){
+  var g = gSurf(), o = g === "in" ? "out" : "in";
+  var miss = state.me ? missingListSurf(o).length : 0;
+  return '<button class="gsurf ' + g + '" data-action="gsurf" aria-label="Passer en ' + SURF_LABEL[o] + '"><span class="gs-c"></span>' + SURF_LABEL[g] + ' <span class="sw">&#8644;</span>' +
+    (miss ? '<span class="gs-dot" title="' + miss + ' prono(s) à faire en ' + SURF_LABEL[o] + '">' + miss + '</span>' : '') + '</button>';
+}
 function sortMatches(list){
   return list.slice().sort(function(a,b){
     var da = a.date || "9999-99-99", db = b.date || "9999-99-99";
@@ -2493,7 +2536,7 @@ function rankRows(totals){
 }
 function playerStats(p){
   var s = {played:0, exact:0, correct:0, points:0, jokers:0, jokerGain:0, cats:{}, streak:0, best:0};
-  sortMatches(state.matches.filter(hasScore)).forEach(function(m){
+  sortMatches(state.matches.filter(function(m){ return hasScore(m) && lbOk(m); })).forEach(function(m){
     var pr = myPred(m, p), base = basePoints(pr, m);
     if(base === null) return;
     s.played++; s.points += computePoints(pr, m);
@@ -2552,10 +2595,11 @@ function currentPronoWeek(){
   var open = function(off){ var wr = weekRange(off); return state.matches.some(function(m){ return m.date && m.date >= wr.start && m.date <= wr.end && !isLocked(m); }); };
   return open(0) ? 0 : (open(1) ? 1 : 0);
 }
-function missingList(){
+function missingList(){ return missingListSurf(gSurf()); }
+function missingListSurf(surf){
   if(!state.me) return [];
   var wr = weekRange(currentPronoWeek());
-  return sortMatches(state.matches.filter(function(m){ return !hasScore(m) && !isLocked(m) && m.date && m.date >= wr.start && m.date <= wr.end && !hasPred(m); }));
+  return sortMatches(state.matches.filter(function(m){ return inSurf(m, surf) && !hasScore(m) && !isLocked(m) && m.date && m.date >= wr.start && m.date <= wr.end && !hasPred(m); }));
 }
 /* ===================== v2 : logos des clubs (hockey.be) ===================== */
 /* nom du club -> code du logo ; rempli par le fichier du robot et par les lectures en direct de hockey.be,
@@ -2586,7 +2630,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.16 · 25/11/2026";
+var APP_VERSION = "3.17 · 30/11/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -2619,6 +2663,7 @@ function render(){
   if(ae && ae.id === "fix-q" && document.getElementById("fix-body")){ refreshFix(); return; }
   if(ae && ae.id === "chat-input" && state.chatOpen && document.getElementById("chat-list")){ refreshChatList(); return; }
   if(state.room) checkMeLock();
+  state.surf = gSurf();
   var app = document.getElementById("app"), html;
   if(!state.room) html = renderTop(false) + '<div class="content">' + renderSetup() + '</div>';
   else if(state.invited && !state.me) html = renderTop(false) + '<div class="content">' + renderWelcome() + '</div>';
@@ -2635,7 +2680,8 @@ function render(){
 }
 function renderTop(inRoom){
   var html = '<header class="top"><div class="top-l"><div class="brand">Pronos <span>hockey</span></div>';
-  if(inRoom) html += '<div class="top-room">' + escapeHtml(state.room) + (state.syncing ? ' &middot; mise à jour...' : '') + '</div>';
+  if(inRoom) html += '<div class="top-room-row">' + (!state.settings && !state.chatOpen ? gsurfPill() : '') +
+    '<div class="top-room">' + escapeHtml(state.room) + (state.syncing ? ' &middot; mise à jour...' : '') + '</div></div>';
   html += '</div>';
   if(inRoom) html += '<div class="top-r"><button class="me-pill" data-action="player-sheet">' + (state.me ? escapeHtml(state.me) : 'Qui es-tu ?') + ' <span class="chev">&#9662;</span></button>' +
     '<button class="icon-btn refresh-btn' + (state.refreshing ? ' spin' : '') + '" data-action="refresh-all" aria-label="Actualiser les scores">' + ICON_REFRESH + '</button>' +
@@ -2663,7 +2709,7 @@ function renderPronos(){
   if(!state.matches.length) return emptyBox("Aucun match", "Le calendrier se charge depuis hockey.be. Si rien n'arrive, va dans Réglages &rsaquo; Actualiser.");
   var html = renderSeasonBox();
   var wr = weekRange(state.weekOffset);
-  var week = state.matches.filter(function(m){ return m.date ? (m.date >= wr.start && m.date <= wr.end) : state.weekOffset === 0; });
+  var week = state.matches.filter(function(m){ return inSurf(m) && (m.date ? (m.date >= wr.start && m.date <= wr.end) : state.weekOffset === 0); });
   var cats = [];
   week.forEach(function(m){ var c = poolCat(m.pool); if(cats.indexOf(c) === -1) cats.push(c); });
   sortCats(cats);
@@ -2676,7 +2722,9 @@ function renderPronos(){
   html += '</div>';
   var list = sortMatches(week.filter(function(m){ return !cat || poolCat(m.pool) === cat; }));
   if(!list.length){
-    return html + emptyBox("Pas de match", state.weekOffset >= 0 ? "Rien de prévu cette semaine-la. Passe à la suivante avec &#8250;." : "Aucun match cette semaine-la.");
+    var oth = state.matches.filter(function(m){ return !inSurf(m) && m.date && m.date >= wr.start && m.date <= wr.end; }).length;
+    return html + emptyBox("Pas de match " + SURF_LABEL[gSurf()].toLowerCase(), (state.weekOffset >= 0 ? "Rien de prévu cette semaine-là en " + SURF_LABEL[gSurf()].toLowerCase() + "." : "Aucun match cette semaine-là.") +
+      (oth ? " " + oth + " match" + (oth > 1 ? "s" : "") + " en " + SURF_LABEL[gSurf() === "in" ? "out" : "in"].toLowerCase() + " : touche la pastille en haut." : ""));
   }
   html += '<p class="wk-sum" id="wk-sum">' + weekSummary(list) + '</p>';
   /* jours deja joues : replies en une ligne quand la semaine a encore des matchs a pronostiquer */
@@ -2693,7 +2741,7 @@ function renderPronos(){
     } else html += '<h3 class="day">' + dayTitle(d) + '</h3>';
     if(!folded) ms.forEach(function(m){ html += rowHtml(m); });
   });
-  html += '<p class="legend2"><b>3 pts</b> score exact &middot; <b>1 pt</b> bon vainqueur ou nul &middot; <b>Indoor : 2 pts</b> bon écart (7-4 pour 6-3) &middot; <b>Joker</b> x2 sur un match par semaine. Touche un match pour la forme, le joker et les pronos des autres.</p>';
+  html += '<p class="legend2"><b>3 pts</b> score exact &middot; <b>1 pt</b> bon vainqueur ou nul &middot; <b>Indoor : 2 pts</b> bon écart (7-4 pour 6-3) &middot; <b>Joker</b> x2 sur un match par semaine et par surface. Touche un match pour la forme, le joker et les pronos des autres.</p>';
   return html;
 }
 function weekSummary(list){
@@ -2732,7 +2780,7 @@ function rowDetail(m, pr, locked, done){
   var html = '<div class="pr-detail">';
   html += '<div class="pr-where">' + escapeHtml(poolName(m.pool)) + (m.venue ? ' &middot; ' + escapeHtml(m.venue) : '') + bellHtml(m, true) + '</div>';
   if(!locked && m.date){
-    var jm = jokerMatchOf(state.me, weekKey(m.date));
+    var jm = jokerMatchOf(state.me, weekKey(m.date), isIndoorMatch(m) ? "in" : "out");
     if(pr.j) html += '<button class="btn btn-sm joker-btn on" data-action="toggle-joker" data-match="' + m.id + '">Joker x2 &#10003; (retirer)</button>';
     else if(jm && isLocked(jm)) html += '<span class="joker-used">Joker de la semaine déjà joué</span>';
     else html += '<button class="btn btn-sm joker-btn" data-action="toggle-joker" data-match="' + m.id + '">' + (jm ? 'Mettre le joker ici (au lieu de ' + escapeHtml(jm.teamA) + ')' : 'Joker x2 sur ce match') + '</button>';
@@ -2759,6 +2807,14 @@ function rowDetail(m, pr, locked, done){
 }
 
 /* ===================== v2 : Classement ===================== */
+renderClassement = (function(orig){ return function(){
+  LB_SURF = true;
+  try{
+    var g = gSurf(), seg = '<div class="mbar mbar-plain" style="margin-bottom:6px"><div class="seg">' + [[false, "Classement " + SURF_LABEL[g]], [true, "Total (outdoor + indoor)"]].map(function(v){
+      return '<button class="seg-btn' + (!!state.lbTotal === v[0] ? " on" : "") + '" data-action="lb-total" data-v="' + (v[0] ? 1 : 0) + '">' + v[1] + '</button>'; }).join("") + '</div></div>';
+    return seg + orig();
+  } finally { LB_SURF = false; }
+}; })(renderClassement);
 function renderClassement(){
   var view = state.lbView;
   var totals = view === "all" ? playerTotals() : playerTotals(weekFilter(view === "w0" ? 0 : -1));
@@ -2828,7 +2884,7 @@ function rkColor(p){ if(p === state.me) return seriesColor(0); if(p === state.rk
 /* places a la fin de chaque semaine ou au moins un match pronostique est termine */
 function rankHistory(){
   var weeks = {};
-  state.matches.forEach(function(m){ if(hasScore(m) && m.date && Object.keys(state.predictions[m.id] || {}).length) weeks[weekKey(m.date)] = 1; });
+  state.matches.forEach(function(m){ if(hasScore(m) && lbOk(m) && m.date && Object.keys(state.predictions[m.id] || {}).length) weeks[weekKey(m.date)] = 1; });
   var keys = Object.keys(weeks).sort();
   return keys.map(function(wk){
     var end = new Date(wk + "T12:00:00"); end.setDate(end.getDate() + 6); var endIso = localIso(end);
@@ -2891,6 +2947,7 @@ function rankTip(i, x){
 }
 
 /* ===================== v2 : partager le classement (texte) ===================== */
+shareLbText = (function(orig){ return function(){ LB_SURF = true; try{ var t = orig(); return (state.lbTotal ? "Total outdoor + indoor\n" : SURF_LABEL[gSurf()] + "\n") + t; } finally { LB_SURF = false; } }; })(shareLbText);
 function shareLbText(){
   var tot = playerTotals(), stot = state.seasonOn ? seasonTotals() : {};
   Object.keys(tot).forEach(function(p){ tot[p].points += (stot[p] || {pts:0}).pts; });
@@ -2975,6 +3032,7 @@ function renderMatchsBody(){
     }).join("") + '</div>';
     return html;
   }
+  html += renderWatchBlock();
   html += renderFavBlock();
   /* mes poules */
   var pools = state.pools.slice();
@@ -3237,6 +3295,7 @@ function mbar(back, surfHtml, modeHtml, weekHtml){
   return '<div class="mbar">' + (r1 ? '<div class="mbar-r">' + r1 + '</div>' : '') +
     '<div class="mbar-r">' + modeHtml + (weekHtml || '<span class="mwk"></span>') + '</div></div>';
 }
+surfSeg = function(){ return ""; };   /* V3.17 : la pastille du haut choisit la surface */
 function surfSeg(cur, action){
   return '<div class="seg mseg">' + [["out","Outdoor"],["in","Indoor"]].map(function(o){
     return '<button class="seg-btn' + (cur === o[0] ? ' on' : '') + '" data-action="' + action + '" data-surf="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>';
@@ -3258,7 +3317,7 @@ function renderTeamPage(t, back){
   /* indoor et outdoor = deux championnats separes : une seule saison a la fois (choix global, comme Mes equipes) */
   var both = surfs.length > 1, pick = favSurfNow();
   if(surfs.length) surfs = [surfs.indexOf(pick) !== -1 ? pick : surfs[0]];
-  if(!surfs.length) return (back || "") + emptyBox(escapeHtml(t), SNAP.state === "loading" ? "Chargement des données hockey.be..." : "Aucun match trouvé pour cette équipe.");
+  if(!surfs.length) return (back || "") + emptyBox(escapeHtml(t), SNAP.state === "loading" ? "Chargement des données hockey.be..." : "Aucun match " + SURF_LABEL[gSurf()].toLowerCase() + " pour cette équipe" + (withAllData(function(){ return srcMatches().some(function(m){ return m.teamA === t || m.teamB === t; }); }) ? " : touche la pastille " + SURF_LABEL[gSurf()] + " en haut pour voir l\u2019autre surface." : "."));
   var fv = isFav(t), today = todayIso();
   var html = mbar(back, both ? surfSeg(surfs[0], "fav-surf") : "", modeSeg(state.mWeek !== null, "mweek-mode", ['data-on="1"', 'data-on="0"']),
     state.mWeek !== null ? weekMini(state.mWeek, "mweek") : "");
@@ -3668,9 +3727,8 @@ renderFavBlock = (function(orig){ return function(){
   state.surf = fs;
   var hidden = 0;
   try{ h = orig(); hidden = myFavs().filter(function(t){ return !withAllData(function(){ return teamSurfaces(t, srcMatches()).length; }); }).length; } finally { state.surf = keep; }
-  var tog = '<div class="seg fav-surf">' + [["out","Outdoor"],["in","Indoor"]].map(function(o){
-    return '<button class="seg-btn' + (fs === o[0] ? ' on' : '') + '" data-action="fav-surf" data-surf="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>' +
-    (hidden ? '<p class="points-sub" style="margin:0 0 8px;">' + hidden + ' équipe' + (hidden > 1 ? 's' : '') + ' sans match ' + (fs === "in" ? "indoor" : "outdoor") + ' cette saison.</p>' : '');
+  /* V3.17 : plus de bascule ici, la pastille du haut choisit la surface pour toute l'app */
+  var tog = (hidden ? '<p class="points-sub" style="margin:0 0 8px;">' + hidden + ' équipe' + (hidden > 1 ? 's' : '') + ' sans match ' + (fs === "in" ? "indoor" : "outdoor") + ' cette saison.</p>' : '');
   var title = '<h2 class="section-title" style="font-size:18px;margin-top:4px;">Mes équipes &#9733;</h2>';
   if(myFavs().length && h.indexOf(title) !== -1) h = h.replace(title, title + tog);
   var clubs = myClubs();
@@ -4766,7 +4824,7 @@ function clubIndexList(surf, forceMin){
     var s = 0; L.forEach(function(t){ s += t.idx; }); rows.push({club:c, n:L.length, force:s / L.length, poids:s, teams:L}); });
   return {rows:rows, minT:minT};
 }
-function crSurf(){ return state.crSurf || favSurfNow(); }
+function crSurf(){ return favSurfNow(); }
 function renderClubRanking(){
   var surf = crSurf(), sort = state.crSort || "poids", mine = myClubs();   /* V2.35 : Poids par defaut */
   if(sort === "ppm" || sort === "diff") sort = "poids";
@@ -4965,6 +5023,7 @@ var ACTIONS = {
   "cr-all": function(){ state.crAll = !state.crAll; render(); },
   "club-cmp": function(el){ pushNav(); state.mview = {type:"clubcmp", id:el.getAttribute("data-club"), other:null}; state.cmpQ = ""; state.crSurf = null; loadSnapshot(false); render(); window.scrollTo(0, 0); },
   "cmp-pick": function(el){ state.mview.other = el.getAttribute("data-club"); state.cmpQ = ""; render(); },
+  "watch-fold": function(){ setLocal("hb-watch-fold", getLocal("hb-watch-fold") === "1" ? null : "1"); render(); },
   "watch": async function(el){
     if(!state.me || !state.room) return;
     var m = {pool:el.getAttribute("data-pool"), teamA:el.getAttribute("data-a"), teamB:el.getAttribute("data-b"), date:el.getAttribute("data-d"), time:el.getAttribute("data-t")};
@@ -5134,7 +5193,7 @@ var ACTIONS = {
     var saves = [];
     if(pr.j){ delete pr.j; saves.push([m.id, pr]); }
     else {
-      var other = jokerMatchOf(state.me, weekKey(m.date));
+      var other = jokerMatchOf(state.me, weekKey(m.date), isIndoorMatch(m) ? "in" : "out");
       if(other && isLocked(other)){ showToast("Joker déjà joué cette semaine"); return; }
       if(other){ var op = myPred(other); delete op.j; saves.push([other.id, op]); }
       pr.j = true; saves.push([m.id, pr]);
@@ -5147,6 +5206,8 @@ var ACTIONS = {
 
   /* --- classement --- */
   "lb-view": function(el){ state.lbView = el.getAttribute("data-view"); render(); },
+  "lb-total": function(el){ state.lbTotal = el.getAttribute("data-v") === "1"; render(); },
+  "gsurf": function(){ setFavSurf(gSurf() === "in" ? "out" : "in"); state.cat = ""; state.exploreCat = ""; render(); },
   "stat-toggle": function(el){ var p = el.getAttribute("data-player"); state.statOpen[p] = !state.statOpen[p]; render(); },
 
   /* --- matchs --- */
@@ -5615,6 +5676,47 @@ function pmBlend(m, played, A, B){
 var BELL_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5-6.7V3.5a2 2 0 0 0-4 0v.8A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2z"/></svg>';
 function watchKey(m){ return String(m.pool + "_" + m.teamA + "_" + m.teamB).replace(/[.#$\[\]\/]/g, "-"); }
 function isWatched(m){ return !!(((state.watch || {})[state.me] || {})[watchKey(m)]); }
+/* V3.17 (test) : liste « Mes matchs suivis » en haut de l'onglet Matchs (maquette A choisie par Piet, 28/11/2026).
+   Toutes surfaces ; étiquette quand ce n'est pas la surface affichée. Les cloches se retirent seules après le score. */
+function renderWatchBlock(){
+  if(!state.me) return "";
+  var mine = (state.watch || {})[state.me] || {}, today = todayIso(), now = Date.now();
+  var list = Object.keys(mine).map(function(k){ var w = mine[k]; return w && typeof w === "object" ? {k:k, p:w.p, a:w.a, b:w.b, d:w.d, t:w.t} : null; })
+    .filter(function(w){ return w && w.d && w.d >= addDaysIso(-1); })
+    .sort(function(x, y){ return (x.d + (x.t || "")).localeCompare(y.d + (y.t || "")); });
+  if(!list.length) return "";
+  /* 28/11 (demande de Piet) : groupés par club, puis par jour et heure. Club du match = celui des clubs suivis
+     (s'il y en a un), sinon le club de l'équipe qui reçoit. Clubs suivis d'abord, puis ordre alphabétique. */
+  var fc = myClubs();
+  list.forEach(function(w){ var ca = teamParts(w.a).club, cb = teamParts(w.b).club; w.club = fc.indexOf(ca) !== -1 ? ca : (fc.indexOf(cb) !== -1 ? cb : ca); });
+  list.sort(function(x, y){ var fx = fc.indexOf(x.club) === -1 ? 1 : 0, fy = fc.indexOf(y.club) === -1 ? 1 : 0;
+    return fx - fy || x.club.localeCompare(y.club) || (x.d + (x.t || "")).localeCompare(y.d + (y.t || "")); });
+  var all = withAllData(function(){ return srcMatches(); });
+  var dayLbl = function(d){ return d === today ? "Aujourd\u2019hui" : (d === addDaysIso(1) ? "Demain" : formatDate(d)); };
+  var lastClub = null;
+  var rows = list.map(function(w){
+    var gh = "";
+    if(w.club !== lastClub){ lastClub = w.club; var n = list.filter(function(x){ return x.club === w.club; }).length;
+      gh = '<div class="ws-club">' + logoImg(w.club + " X-1") + '<span>' + escapeHtml(w.club) + '</span><span class="ws-n">' + n + '</span></div>'; }
+    var m = all.find(function(x){ return x.pool === w.p && x.teamA === w.a && x.teamB === w.b && (!x.date || x.date === w.d); }) || {};
+    var right;
+    if(hasScore(m)) right = '<span class="ws-r ws-sc">' + m.scoreA + '-' + m.scoreB + '</span>';
+    else if(m.status && !/planifi/i.test(m.status)) right = '<span class="ws-r">' + escapeHtml(m.status) + '</span>';
+    else { var ko = new Date(w.d + "T" + (w.t || "12:00") + ":00").getTime(); right = '<span class="ws-r">' + (ko + 2 * 3600e3 < now ? 'score ?' : (ko < now ? 'en cours' : escapeHtml(w.t || ""))) + '</span>'; }
+    var sf = isIndoorPid(w.p) ? "in" : "out";
+    var tag = sf !== gSurf() ? ' <span class="ws-tag">' + SURF_LABEL[sf] + '</span>' : '';
+    var row = '<div class="ws-row" data-action="goto-pool" data-pool="' + escapeHtml(w.p) + '">' +
+      '<span class="bell on ws-bell" role="button" tabindex="0" data-action="watch" data-pool="' + escapeHtml(w.p) + '" data-a="' + escapeHtml(w.a) + '" data-b="' + escapeHtml(w.b) + '" data-d="' + escapeHtml(w.d) + '" data-t="' + escapeHtml(w.t || "") + '" title="Ne plus suivre">' + BELL_SVG + '</span>' +
+      '<span class="ws-mid"><span class="ws-l1">' + dayLbl(w.d) + (w.t ? ' &middot; ' + escapeHtml(w.t) : '') + ' &middot; ' + escapeHtml(shortPoolName(w.p)) + tag + '</span>' +
+      '<span class="ws-l2">' + escapeHtml(w.a) + ' &ndash; ' + escapeHtml(w.b) + '</span></span>' + right + '</div>';
+    return gh + row;
+  }).join("");
+  var folded = getLocal("hb-watch-fold") === "1";
+  var head = '<button class="ws-head" data-action="watch-fold"><span>' + BELL_SVG + ' Mes matchs suivis (' + list.length + ')</span><span class="ws-chev">' + (folded ? '&#9662;' : '&#9652;') + '</span></button>';
+  if(folded) return head;
+  return head + '<div class="ws-list">' + rows + '</div>' +
+    '<p class="points-sub" style="margin:4px 0 14px;">Touche un match pour sa poule, la cloche pour ne plus le suivre. Une cloche disparaît toute seule quand le score t\u2019a été envoyé.</p>';
+}
 function bellHtml(m, label){
   if(!state.me || !state.room || !m || !m.pool || !m.date || hasScore(m) || !/^\d{1,2}:\d{2}/.test(m.time || "") || m.date < todayIso()) return "";
   var on = isWatched(m);
@@ -5625,8 +5727,10 @@ function bellHtml(m, label){
 function setTabsH(){ try{ var t = document.querySelector("nav.tabs"); if(t && getComputedStyle(t).position === "sticky") document.documentElement.style.setProperty("--tabs-h", t.offsetHeight + "px"); }catch(e){} }
 render = (function(orig){ return function(){ var r = orig.apply(this, arguments); setTabsH(); return r; }; })(render);
 window.addEventListener("resize", setTabsH);
+(function(){ var f = function(){ document.documentElement.classList.toggle("scrolled", (window.scrollY || 0) > 4); }; window.addEventListener("scroll", f, {passive:true}); f(); })();
 
 /* V3.14 : barre fixe du classement des clubs (Retour + Outdoor/Indoor, puis tri) */
+crSurfSeg = function(){ return ""; };
 function crSurfSeg(surf){ return '<div class="seg mseg">' + [["out","Outdoor"],["in","Indoor"]].map(function(o){ return '<button class="seg-btn' + (surf === o[0] ? ' on' : '') + '" data-action="cr-surf" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>'; }
 function clubRankBar(back){
   var surf = crSurf(), sort = state.crSort || "poids"; if(sort === "ppm" || sort === "diff") sort = "poids";
