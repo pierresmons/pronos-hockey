@@ -1447,8 +1447,13 @@ html.scrolled .mbar{border-bottom-color:var(--line);box-shadow:0 10px 10px -10px
 .bell{display:inline-flex;align-items:center;gap:3px;margin-left:8px;color:var(--ice-faint,#5f7c92);cursor:pointer;vertical-align:middle;padding:2px;border-radius:6px;}
 .bell.on{color:var(--gold,#f0a93b);}
 .ws-list{display:flex;flex-direction:column;gap:8px;}
+.cf-t{display:inline-flex;align-items:center;gap:8px;}
+.cf-t .cf-lg{width:22px;height:22px;margin:0;}
 .ws-club{display:flex;align-items:center;gap:8px;margin:8px 2px 0;font-weight:800;font-size:14px;color:var(--ice);}
 .ws-club:first-child{margin-top:0;}
+.ws-day{margin:10px 2px -2px;font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);}
+.ws-day:first-child{margin-top:0;}
+.ws-day + .ws-club{margin-top:2px;}
 .ws-club .logo{width:20px;height:20px;}
 .ws-club .ws-n{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--ice-dim);font-weight:700;}
 .ws-head{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;padding:4px 0 8px;margin:4px 0 6px;color:var(--ice);font-family:var(--font-display);font-size:22px;font-weight:700;text-transform:uppercase;letter-spacing:.01em;cursor:pointer;text-align:left;}
@@ -1457,10 +1462,13 @@ html.scrolled .mbar{border-bottom-color:var(--line);box-shadow:0 10px 10px -10px
 .ws-chev{font-family:var(--font-body);font-size:14px;color:var(--ice-dim);}
 .ws-row{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;cursor:pointer;}
 .ws-row .ws-bell{margin:0;padding:4px;}
+.ws-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none;}
 .ws-row .ws-bell svg{width:20px;height:20px;}
 .ws-mid{flex:1;min-width:0;display:flex;flex-direction:column;}
 .ws-l1{font-size:11.5px;color:var(--ice-dim);}
-.ws-l2{font-weight:700;line-height:1.25;}
+.ws-l2{font-weight:700;line-height:1.25;display:flex;flex-direction:column;gap:3px;margin-top:2px;}
+.ws-t{display:flex;align-items:center;gap:7px;min-width:0;}
+.ws-t .ws-lg{width:20px;height:20px;flex:none;object-fit:contain;margin:0;}
 .ws-r{font-family:var(--font-mono);font-weight:700;font-size:12px;background:var(--input-bg);border-radius:6px;padding:2px 8px;white-space:nowrap;}
 .ws-tag{font-size:10px;font-weight:800;border-radius:6px;padding:1px 5px;background:var(--line);color:var(--ice);margin-left:4px;}
 .club-time .bell{margin:0 0 0 4px;}
@@ -2630,7 +2638,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.19 · 30/11/2026";
+var APP_VERSION = "3.20 · 03/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -3734,7 +3742,7 @@ renderFavBlock = (function(orig){ return function(){
   var clubs = myClubs();
   if(!state.me || !clubs.length) return h;
   var cl = '<div class="list club-favs">' + clubs.map(function(c){
-    return '<button class="li" data-action="goto-club" data-club="' + escapeHtml(c) + '"><span class="li-t">' + escapeHtml(c) + ' &#9733;</span><span class="li-s">tous les matchs du club</span><span class="li-go">&#8250;</span></button>';
+    return '<button class="li" data-action="goto-club" data-club="' + escapeHtml(c) + '"><span class="li-t cf-t">' + logoImg(c + " X-1", "cf-lg") + escapeHtml(c) + ' &#9733;</span><span class="li-s">tous les matchs du club</span><span class="li-go">&#8250;</span></button>';
   }).join("") + '</div>';
   if(!myFavs().length) return '<h2 class="section-title" style="font-size:18px;margin-top:4px;">Mes équipes &#9733;</h2>' + cl;
   return h.indexOf('<div class="fav-grid">') !== -1 ? h.replace('<div class="fav-grid">', cl + '<div class="fav-grid">') : h + cl;
@@ -5718,30 +5726,33 @@ function renderWatchBlock(){
     .filter(function(w){ return w && w.d && w.d >= addDaysIso(-1); })
     .sort(function(x, y){ return (x.d + (x.t || "")).localeCompare(y.d + (y.t || "")); });
   if(!list.length) return "";
-  /* 28/11 (demande de Piet) : groupés par club, puis par jour et heure. Club du match = celui des clubs suivis
+  /* 28/11 (demande de Piet) : groupés par club (version 3.20) ; depuis le 03/12 : jour, puis club, puis heure. Club du match = celui des clubs suivis
      (s'il y en a un), sinon le club de l'équipe qui reçoit. Clubs suivis d'abord, puis ordre alphabétique. */
   var fc = myClubs();
   list.forEach(function(w){ var ca = teamParts(w.a).club, cb = teamParts(w.b).club; w.club = fc.indexOf(ca) !== -1 ? ca : (fc.indexOf(cb) !== -1 ? cb : ca); });
+  /* 03/12 (demande de Piet) : d'abord par jour, puis par club (clubs suivis en premier), puis par heure */
   list.sort(function(x, y){ var fx = fc.indexOf(x.club) === -1 ? 1 : 0, fy = fc.indexOf(y.club) === -1 ? 1 : 0;
-    return fx - fy || x.club.localeCompare(y.club) || (x.d + (x.t || "")).localeCompare(y.d + (y.t || "")); });
+    return x.d.localeCompare(y.d) || fx - fy || x.club.localeCompare(y.club) || (x.t || "").localeCompare(y.t || ""); });
   var all = withAllData(function(){ return srcMatches(); });
   var dayLbl = function(d){ return d === today ? "Aujourd\u2019hui" : (d === addDaysIso(1) ? "Demain" : formatDate(d)); };
-  var lastClub = null;
+  var lastClub = null, lastDay = null;
   var rows = list.map(function(w){
     var gh = "";
-    if(w.club !== lastClub){ lastClub = w.club; var n = list.filter(function(x){ return x.club === w.club; }).length;
-      gh = '<div class="ws-club">' + logoImg(w.club + " X-1") + '<span>' + escapeHtml(w.club) + '</span><span class="ws-n">' + n + '</span></div>'; }
+    if(w.d !== lastDay){ lastDay = w.d; lastClub = null;
+      gh += '<div class="ws-day">' + dayLbl(w.d) + '</div>'; }
+    if(w.club !== lastClub){ lastClub = w.club; var n = list.filter(function(x){ return x.d === w.d && x.club === w.club; }).length;
+      gh += '<div class="ws-club"><span>' + escapeHtml(w.club) + '</span><span class="ws-n">' + n + '</span></div>'; }
     var m = all.find(function(x){ return x.pool === w.p && x.teamA === w.a && x.teamB === w.b && (!x.date || x.date === w.d); }) || {};
-    var right;
+    var right, timeRight = false;
     if(hasScore(m)) right = '<span class="ws-r ws-sc">' + m.scoreA + '-' + m.scoreB + '</span>';
     else if(m.status && !/planifi/i.test(m.status)) right = '<span class="ws-r">' + escapeHtml(m.status) + '</span>';
-    else { var ko = new Date(w.d + "T" + (w.t || "12:00") + ":00").getTime(); right = '<span class="ws-r">' + (ko + 2 * 3600e3 < now ? 'score ?' : (ko < now ? 'en cours' : escapeHtml(w.t || ""))) + '</span>'; }
+    else { var ko = new Date(w.d + "T" + (w.t || "12:00") + ":00").getTime(); timeRight = ko >= now; right = '<span class="ws-r">' + (ko + 2 * 3600e3 < now ? 'score ?' : (ko < now ? 'en cours' : escapeHtml(w.t || ""))) + '</span>'; }
     var sf = isIndoorPid(w.p) ? "in" : "out";
     var tag = sf !== gSurf() ? ' <span class="ws-tag">' + SURF_LABEL[sf] + '</span>' : '';
     var row = '<div class="ws-row" data-action="goto-pool" data-pool="' + escapeHtml(w.p) + '">' +
-      '<span class="bell on ws-bell" role="button" tabindex="0" data-action="watch" data-pool="' + escapeHtml(w.p) + '" data-a="' + escapeHtml(w.a) + '" data-b="' + escapeHtml(w.b) + '" data-d="' + escapeHtml(w.d) + '" data-t="' + escapeHtml(w.t || "") + '" title="Ne plus suivre">' + BELL_SVG + '</span>' +
-      '<span class="ws-mid"><span class="ws-l1">' + dayLbl(w.d) + (w.t ? ' &middot; ' + escapeHtml(w.t) : '') + ' &middot; ' + escapeHtml(shortPoolName(w.p)) + tag + '</span>' +
-      '<span class="ws-l2">' + escapeHtml(w.a) + ' &ndash; ' + escapeHtml(w.b) + '</span></span>' + right + '</div>';
+      
+      '<span class="ws-mid"><span class="ws-l1">' + (w.t && !timeRight ? escapeHtml(w.t) + ' &middot; ' : '') + escapeHtml(shortPoolName(w.p)) + tag + '</span>' +
+      '<span class="ws-l2"><span class="ws-t">' + logoImg(w.a, "ws-lg") + '<span>' + escapeHtml(w.a) + '</span></span><span class="ws-t">' + logoImg(w.b, "ws-lg") + '<span>' + escapeHtml(w.b) + '</span></span></span></span>' + '<span class="ws-side">' + right + '<span class="bell on ws-bell" role="button" tabindex="0" data-action="watch" data-pool="' + escapeHtml(w.p) + '" data-a="' + escapeHtml(w.a) + '" data-b="' + escapeHtml(w.b) + '" data-d="' + escapeHtml(w.d) + '" data-t="' + escapeHtml(w.t || "") + '" title="Ne plus suivre">' + BELL_SVG + '</span>' + '</span></div>';
     return gh + row;
   }).join("");
   var folded = getLocal("hb-watch-fold") === "1";
