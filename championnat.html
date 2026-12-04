@@ -1788,6 +1788,7 @@ function applyRoom(data){
   state.pushOn = data.pushOn || {};
   state.recapAuto = !!(data.settings && data.settings.recapAuto);
   state.favClubs = data.favClubs || {};
+  state.favPools = data.favPools || {};
   state.pushRes = data.pushRes || {};
   state.pushChat = data.pushChat || {};
   state.recapDone = data.recapDone || {};
@@ -2638,7 +2639,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.20 · 03/12/2026";
+var APP_VERSION = "3.21 · 04/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -3252,6 +3253,8 @@ function renderSearchResults(q){
 function renderPoolPage(pid){
   var mineP = state.pools.indexOf(pid) !== -1;
   var html = '<h2 class="section-title">' + escapeHtml(shortPoolName(pid)) + '</h2>';
+  if(state.me && state.room && /^\d+$/.test(pid)){ var pf = myPools().indexOf(pid) !== -1;
+    html += '<p style="margin:-4px 0 10px;"><button class="club-follow' + (pf ? ' on' : '') + '" data-action="pool-fav" data-pool="' + escapeHtml(pid) + '">' + (pf ? '&#9733; Suivie' : '&#9734; Suivre') + '</button></p>'; }
   /* V3.16 : plus de lecture en direct de hockey.be ; on montre l'heure de la derniere lecture du robot */
   var live = robotTime();
   if(EXT.loading && !mineP) html += '<p class="points-sub">Chargement...</p>';
@@ -3720,6 +3723,24 @@ function renderClubPage(club, back){
   if(small.length) html += '<button class="btn btn-sm btn-ghost clear-btn" data-action="club-small">' + (state.clubSmall ? 'Masquer U7 à U12' : 'Afficher aussi U7 à U12 (' + small.length + ' match' + (small.length > 1 ? 's' : '') + ')') + '</button>';
   return html + '</div>';
 }
+/* V3.21 (04/12/2026, demande de Piet) : suivre une poule. hbrooms/<partie>/favPools/<joueur> = [poules].
+   La poule apparaît dans Mes équipes ; le robot la relit en priorité ; notify.py envoie chaque score dès qu'il est connu. */
+function myPools(){ return (state.me && (state.favPools || {})[state.me]) || []; }
+async function togglePoolFav(pid){
+  if(!state.me) return;
+  var l = myPools().slice(), i = l.indexOf(pid);
+  if(i === -1) l.push(pid); else l.splice(i, 1);
+  state.favPools = state.favPools || {}; state.favPools[state.me] = l; render();
+  var ok = await fbSet("favPools/" + state.me, l.length ? l : null);
+  showToast(!ok ? "Enregistrement impossible (connexion ?)" : (i === -1 ? "Poule suivie : tu recevras chaque score" + (PUSH.state === "yes" ? "" : " (active les rappels dans Réglages)") : "Poule plus suivie"));
+}
+function poolFavRow(pid){
+  var st = withAllData(function(){ return srcStandings()[pid] || []; }), lead = st[0];
+  var today = todayIso(), nx = withAllData(function(){ return srcMatches().filter(function(m){ return m.pool === pid && !hasScore(m) && m.date && m.date >= today; }); })
+    .sort(function(a, b){ return a.date.localeCompare(b.date); })[0];
+  var sub = [lead && lead.pts !== undefined ? '1er : ' + escapeHtml(lead.team) + ' &middot; ' + lead.pts + ' pts' : '', nx ? 'prochaine journée ' + formatDate(nx.date) : ''].filter(Boolean).join(' &middot; ');
+  return '<button class="li" data-action="goto-pool" data-pool="' + escapeHtml(pid) + '"><span class="li-t">' + escapeHtml(shortPoolName(pid)) + ' &#9733;</span><span class="li-s">' + (sub || 'poule suivie') + '</span><span class="li-go">&#8250;</span></button>';
+}
 async function toggleClubFav(c){
   if(!state.me) return;
   var l = myClubs().slice(), i = l.indexOf(c);
@@ -3739,11 +3760,11 @@ renderFavBlock = (function(orig){ return function(){
   var tog = (hidden ? '<p class="points-sub" style="margin:0 0 8px;">' + hidden + ' équipe' + (hidden > 1 ? 's' : '') + ' sans match ' + (fs === "in" ? "indoor" : "outdoor") + ' cette saison.</p>' : '');
   var title = '<h2 class="section-title" style="font-size:18px;margin-top:4px;">Mes équipes &#9733;</h2>';
   if(myFavs().length && h.indexOf(title) !== -1) h = h.replace(title, title + tog);
-  var clubs = myClubs();
-  if(!state.me || !clubs.length) return h;
+  var clubs = myClubs(), fp = myPools().filter(function(p){ return surfOfPid(p) === fs; });
+  if(!state.me || (!clubs.length && !fp.length)) return h;
   var cl = '<div class="list club-favs">' + clubs.map(function(c){
     return '<button class="li" data-action="goto-club" data-club="' + escapeHtml(c) + '"><span class="li-t cf-t">' + logoImg(c + " X-1", "cf-lg") + escapeHtml(c) + ' &#9733;</span><span class="li-s">tous les matchs du club</span><span class="li-go">&#8250;</span></button>';
-  }).join("") + '</div>';
+  }).join("") + fp.map(poolFavRow).join("") + '</div>';
   if(!myFavs().length) return '<h2 class="section-title" style="font-size:18px;margin-top:4px;">Mes équipes &#9733;</h2>' + cl;
   return h.indexOf('<div class="fav-grid">') !== -1 ? h.replace('<div class="fav-grid">', cl + '<div class="fav-grid">') : h + cl;
 }; })(renderFavBlock);
@@ -5041,6 +5062,7 @@ var ACTIONS = {
   "goto-pool": function(el){ openPool(el.getAttribute("data-pool")); },
   "goto-club": function(el){ openClub(el.getAttribute("data-club")); },
   "club-fav": function(el){ toggleClubFav(el.getAttribute("data-club")); },
+  "pool-fav": function(el){ togglePoolFav(el.getAttribute("data-pool")); },
   "club-surf": function(el){ setFavSurf(el.getAttribute("data-surf")); render(); },
   "club-small": function(){ state.clubSmall = !state.clubSmall; render(); },
   "fav-surf": function(el){ setFavSurf(el.getAttribute("data-surf")); render(); },
