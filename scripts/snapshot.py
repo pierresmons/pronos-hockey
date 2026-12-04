@@ -243,7 +243,7 @@ WATCH_POOLS = set()  # poules d'un match suivi (cloche, 21/11/2026) : chassees d
 
 def priority_pools(old):
     """Poules des parties (Firebase hbrooms/<partie>/pools) + poules des equipes favorites + poules des matchs suivis
-    + poules de toutes les equipes des clubs suivis (22/11/2026, choix de Piet).
+    + poules de toutes les equipes des clubs suivis (22/11/2026, choix de Piet) + poules suivies (04/12/2026).
     On ne lit que des numeros de poules et des noms d'equipes ou de clubs ; rien n'est recopie dans le snapshot."""
     pools, fav_teams, fav_clubs = set(), set(), set()
     try:
@@ -256,6 +256,8 @@ def priority_pools(old):
                 fav_teams.update(teams or [])
             for clubs in (fb_get(f"hbrooms/{q}/favClubs") or {}).values():
                 fav_clubs.update(c for c in (clubs or []) if isinstance(c, str) and c)
+            for lst in (fb_get(f"hbrooms/{q}/favPools") or {}).values():
+                pools.update(str(x) for x in (lst or []) if x)  # poules suivies (04/12/2026)
             for marks in (fb_get(f"hbrooms/{q}/watch") or {}).values():
                 for w in (marks or {}).values():
                     if isinstance(w, dict) and w.get("p"):

@@ -16,6 +16,11 @@ Regles (choix de Piet, 07/11/2026) :
      des que le score est connu (Firebase ou fichier du robot), notification « Score : A 4-1 B », entre 8h et 22h,
      puis la cloche est retiree. Pas de doublon avec la notification de resultat (match de la partie avec un prono).
      Cloche sans score 3 jours apres la date : retiree sans notification (match remis ou annule).
+  7. poules suivies (04/12/2026) : etoile sur la page d'une poule (hbrooms/<partie>/favPools/<joueur> = [poules]) ;
+     chaque score d'un match de la poule (joue depuis 2 jours au plus) est envoye des qu'il est connu, entre 8h et 22h ;
+     plusieurs scores d'une meme poule trouves au meme passage = une seule notification. Pas de doublon avec la
+     notification de resultat (prono) ni avec la cloche. Journal : hbpushlog/<partie>/poolres/<match> = date d'envoi
+     (au tout premier passage : rien n'est envoye, les scores deja connus sont seulement notes).
 Une seule fois par partie et par rappel (trace dans Firebase hbpushlog/<partie>/<cle>,
 cle = j-AAAA-MM-JJ, we-<lundi> ou h-AAAA-MM-JJ-HHMM pour l'heure de debut des matchs).
 GitHub lance les taches programmees avec 4 a 5 h de retard (constate en novembre 2026) : reveil toutes les heures,
@@ -82,7 +87,8 @@ def load_snapshot():
         a, b = d["teams"][m[3]], d["teams"][m[4]]
         leg = m[9] if len(m) > 9 and m[9] else 1
         out[match_key(pid, a, b, leg)] = {"date": m[1], "time": m[2], "sa": m[5] if len(m) > 5 else None, "sb": m[6] if len(m) > 6 else None,
-                                          "in": bool(re.search(r"\bIndoor\b", d["pools"][m[0]][1] or ""))}
+                                          "in": bool(re.search(r"\bIndoor\b", d["pools"][m[0]][1] or "")),
+                                          "pid": str(pid), "pname": d["pools"][m[0]][1] or "", "a": a, "b": b}
     return out
 
 
@@ -329,6 +335,39 @@ def watch_plan(room, snap, now):
     return out
 
 
+def pool_plan(room, snap, now, done):
+    """-> (cles a noter, {joueur: [messages]}) pour les poules suivies."""
+    fav = {p: set(str(x) for x in (l or [])) for p, l in (room.get("favPools") or {}).items() if l}
+    if not fav:
+        return [], {}
+    wanted = set().union(*fav.values())
+    lo, hi = (now.date() - dt.timedelta(days=2)).isoformat(), now.date().isoformat()
+    preds, off, watch = room.get("predictions") or {}, room.get("pushRes") or {}, room.get("watch") or {}
+    room_ids = {m.get("id") for m in (room.get("matches") or []) if m}
+    new = {}
+    for k, s in snap.items():
+        if s.get("pid") in wanted and s.get("sa") is not None and s.get("sb") is not None \
+                and lo <= (s.get("date") or "") <= hi and k not in done:
+            new[k] = s
+    msgs = {}
+    for p, pools in fav.items():
+        by_pool = {}
+        for k, s in sorted(new.items(), key=lambda x: (x[1].get("date") or "", x[1].get("time") or "")):
+            if s["pid"] not in pools:
+                continue
+            pr = (preds.get(k) or {}).get(p)
+            if k in room_ids and isinstance(pr, dict) and pr.get("a") is not None and off.get(p) is not False:
+                continue  # deja dans la notification de resultat
+            if k in (watch.get(p) or {}) or (k.endswith("_2") and k[:-2] in (watch.get(p) or {})):
+                continue  # la cloche s'en charge
+            by_pool.setdefault(s["pid"], []).append(s)
+        for pid, lst in by_pool.items():
+            body = " · ".join(f"{s['a']} {s['sa']}-{s['sb']} {s['b']}" for s in lst)
+            msgs.setdefault(p, []).append({"title": "Pronos Hockey · " + (lst[0].get("pname") or "poule suivie"),
+                                           "body": body[:240], "tag": "poule-" + pid})
+    return list(new), msgs
+
+
 def plural(n):
     return f"{n} prono{'s' if n > 1 else ''}"
 
@@ -497,6 +536,25 @@ def main():
                 for p in targets:
                     deliver(room_code, p, dict(msgs[p], tag="res-" + now.strftime("%Y%m%d%H%M")))
                 fb(f"hbpushlog/{room_code}/res", "PATCH", {k: now.isoformat(timespec="minutes") for k in ids})
+        # 7. poules suivies (pas en simulation ; la nuit, les scores attendent le matin)
+        if mode == "rappel" and now.hour in RES_HOURS and room.get("favPools"):
+            done = fb(f"hbpushlog/{room_code}/poolres")
+            first = done is None
+            keys, msgs = pool_plan(room, snap, now, done or {})
+            sent = 0
+            if not first:
+                for p, lst in msgs.items():
+                    if (allsubs.get(room_code) or {}).get(p):
+                        for msg in lst:
+                            deliver(room_code, p, msg)
+                            sent += 1
+            old = (now.date() - dt.timedelta(days=10)).isoformat()
+            patch = {k: now.date().isoformat() for k in keys}
+            patch.update({k: None for k, v in (done or {}).items() if k != "_" and (not isinstance(v, str) or v < old)})
+            if patch or first:
+                fb(f"hbpushlog/{room_code}/poolres", "PATCH", patch or {"_": now.date().isoformat()})
+            if keys:
+                print(f"partie {i} : poules suivies : {len(keys)} nouveau(x) score(s), {sent} notification(s)" + (" (premier passage : rien envoye)" if first else ""))
         # 6. matchs suivis (pas en simulation ; la nuit, les scores attendent le matin)
         if mode == "rappel" and now.hour in RES_HOURS and room.get("watch"):
             plan = watch_plan(room, snap, now)
