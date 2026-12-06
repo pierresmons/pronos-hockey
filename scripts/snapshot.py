@@ -487,7 +487,11 @@ def fetch_rows(pid, d_from, d_to):
 # et par le nom de la poule affiche (« Nat. 2 A »), compare a celui de la liste des poules (POOL_LEVEL).
 POOL_LEVEL = {}                 # poule -> nom affiche dans le tableau (ex. « Nat. 2 A »)
 BULK_BEFORE, BULK_AFTER, BULK_CHUNK = 3, 10, 4   # lecture complete : de J-3 a J+10, par tranches de 4 jours
-ROTATE_MAX = 80                 # au plus 80 poules relues une par une par lecture complete (verification de la saison)
+ROTATE_MAX = 25                 # au plus 25 poules relues une par une par lecture complete (verification de la saison)
+# 06/12/2026 : avec 80 poules lues sur toute la saison, la lecture complete depassait les 50 min de GitHub et etait
+# coupee sans rien enregistrer (dimanche 17h et 20h : plus aucun score). Les lectures une par une s'arretent
+# maintenant apres ROT_MIN minutes ; les poules pas lues gardent leurs donnees et passent au passage suivant.
+ROT_MIN = float(os.environ.get("ROT_MIN", "12"))
 BULK = {"req": 0, "err": 0, "rows": 0, "ok": 0, "unknown": 0, "ambiguous": 0}
 
 
@@ -758,7 +762,7 @@ def standings_from(matches, pools, teams, only=None, bonus=True):
 def fetch_pool(pid):
     """Nouveau site (25/11/2026) : fenetre courte (10 jours avant, 60 jours apres) pour une poule deja lue
     cette semaine, toute la saison sinon. Les matchs hors fenetre restent ceux du snapshot precedent."""
-    if too_late():
+    if too_late() or time.time() - START > ROT_MIN * 60:
         return pid, [], [], [], LATE
     try:
         today = dt.datetime.now(BXL).date()
@@ -1211,6 +1215,9 @@ def main():
     if True:
         for n, (pid, program, results, standing, err, single) in enumerate(reads(), 1):
             if err:
+                if err == LATE and bulk:
+                    LATE_POOLS.add(pid)
+                    continue  # 06/12/2026 : poule simplement reportee (lecture groupee faite), pas une panne
                 if pid not in bulk:
                     failed.append(pid)
                 if err == LATE:
@@ -1253,7 +1260,8 @@ def main():
                 print(f"  {n}/{len(to_read)}", file=sys.stderr)
 
     # Une poule en echec, ou pas lue a ce passage, garde ses donnees du snapshot precedent
-    reuse = set(failed) | kept_ids
+    # poules reportees (temps des lectures une par une ecoule) : anciennes donnees, sauf celles lues par la lecture groupee
+    reuse = set(failed) | kept_ids | {p for p in LATE_POOLS if p not in bulk}
     if failed:
         print(f"{len(failed)} poule(s) en echec, reprise des anciennes donnees", file=sys.stderr)
     if FRESH["n"]:
@@ -1312,9 +1320,9 @@ def main():
     add_ehl(pools, matches, standings, t_id, old)
     add_fihpl(pools, matches, standings, t_id, old)
     add_nlhk(pools, matches, standings, t_id, old)
-    n_late = sum(1 for p in failed if p in LATE_POOLS)
+    n_late = len(LATE_POOLS)
     if n_late:
-        print(f"Temps depasse : {n_late} poule(s) non lues, reprises du snapshot precedent", file=sys.stderr)
+        print(f"Temps ecoule : {n_late} poule(s) pas relues une par une, reportees au prochain passage (anciennes donnees gardees)", file=sys.stderr)
     # 25/11/2026 : les anciennes images (wp-content/uploads/logos) n'existent plus ; l'app prend logoUrls
     write(pools, teams, matches, standings, failed)
 
