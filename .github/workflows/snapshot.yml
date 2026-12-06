@@ -13,6 +13,7 @@
 # garde tous les matchs joues et les classements de la saison (donnees publiques de hockey.be).
 # Chasseur de scores (09/11/2026) : toutes les 30 minutes entre 11h et minuit, le robot relit seulement les poules
 # des parties et des equipes favorites ou un match est fini depuis plus de 1h30 sans score (quelques secondes).
+# Depuis le 06/12/2026, il passe AVANT la lecture complete, meme quand celle-ci est due.
 #
 # GitHub lance les taches programmees avec du retard (parfois plusieurs heures) ou en saute
 # (novembre 2026 : un passage toutes les 4 h environ). Depuis le 09/11, cron-job.org lance aussi le robot
@@ -104,7 +105,9 @@ jobs:
           except Exception:
               ehl = False
           run = full or ehl
-          scores = (not full) and 11 <= now.hour <= 23
+          # 06/12/2026 : le chasseur tourne aussi quand une lecture complete est due (avant, une lecture complete
+          # coupee a 50 min en boucle bloquait tous les scores : dimanche 17h-21h)
+          scores = 11 <= now.hour <= 23
           archive = full and (now.weekday() == 0 or not os.path.exists("data/archives"))
           print(f"Maintenant {now:%a %d/%m %H:%M}, dernier horaire {last_slot:%a %d/%m %H:%M}, "
                 f"snapshot du {gen.astimezone(BXL):%a %d/%m %H:%M}" if gen else "pas de snapshot",
