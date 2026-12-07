@@ -1538,8 +1538,6 @@ var fetch = async function(url, opts){
 };
 
 var SEASON_FROM = "2026-07-01";
-var SEASON_TO   = "2027-06-30";
-var API = "https://hockey.be/wp-json/sportlink-api/cached";
 var FIREBASE_URL = "https://pronos-hockey-default-rtdb.europe-west1.firebasedatabase.app";
 var ROOMS_PATH = "hbrooms";            /* parties separees de celles de la Coupe du monde */
 var LOCAL_ROOM_KEY = "hb-pool-room";
@@ -1613,9 +1611,6 @@ function stripHtml(h){
   d.innerHTML = String(h == null ? "" : h).replace(/<br\s*\/?>/g, " | ");
   return d.textContent.replace(/\s+/g, " ").trim();
 }
-function teamName(h){
-  return stripHtml(h).replace(/\s*\|\s*/, " ").replace(/ (Outdoor|Indoor|R\u00e9cr\u00e9atif|Recreatif|Trimmers) Semaine/i, "").trim();
-}
 function isoDate(dmy){
   var m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(dmy || "");
   return m ? (m[3] + "-" + m[2] + "-" + m[1]) : null;
@@ -1667,29 +1662,7 @@ function showToast(msg){
 }
 function getLocal(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function setLocal(k, v){ try{ if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){} }
-function dayIso(offset){ var d = new Date(); d.setDate(d.getDate() + offset); return d.toISOString().slice(0,10); }
-function shiftIso(iso, days){ var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + days); return d.toISOString().slice(0,10); }
-async function apiGet(poolId, endpoint){
-  var variants = endpoint === "program"
-    ? [[dayIso(-1), SEASON_TO], [dayIso(0), SEASON_TO], [SEASON_FROM, SEASON_TO], [dayIso(-2), shiftIso(SEASON_TO, 1)], [dayIso(-3), shiftIso(SEASON_TO, -1)]]
-    : [[SEASON_FROM, SEASON_TO], [shiftIso(SEASON_FROM, 1), SEASON_TO], [shiftIso(SEASON_FROM, -1), SEASON_TO], [shiftIso(SEASON_FROM, 2), shiftIso(SEASON_TO, 1)], [shiftIso(SEASON_FROM, -2), shiftIso(SEASON_TO, -1)]];
-  var ok = false;
-  for(var i = 0; i < variants.length; i++){
-    var url = API + "?lang=fr&dump=&clubid=&facilityid=&poolid=" + encodeURIComponent(poolId) +
-              "&from=" + variants[i][0] + "&to=" + variants[i][1] + "&endpoint=" + endpoint;
-    try{
-      var r = await fetch(url);
-      if(r.ok){
-        var j = await r.json(); ok = true;
-        if(j.data && j.data.length) return j.data;
-      }
-    }catch(e){}
-    if(i < variants.length - 1) await new Promise(function(res){ setTimeout(res, 400); });
-  }
-  if(ok) return [];
-  throw new Error("hockey.be injoignable");
-}
-async function syncFromHockeyBe(){
+async function syncRoomMatches(){
   if(!state.pools.length) return 0;
   state.syncing = true; render();
   var changes = 0, failed = [];
@@ -1715,8 +1688,7 @@ async function syncFromHockeyBe(){
       catch(e){ failed.push(poolName(pid)); continue; }
       var program = res[0], results = res[1], standing = res[2];
 
-      results.forEach(noteLogos);
-      program.forEach(function(r){ noteLogos(r);
+      program.forEach(function(r){
         var dv = stripHtml(r[0]).split(" | ");
         var a = teamName(r[3]), b = teamName(r[r.length-1]);
         changes += upsertMatch({pool:pid, teamA:a, teamB:b, date:isoDate(dv[0]), time:(r[1]||"").slice(0,5), venue:dv[1] || null});
@@ -1763,13 +1735,6 @@ function upsertMatch(o){
   return changed;
 }
 function roomUrl(code){ return FIREBASE_URL.replace(/\/$/,"") + "/" + ROOMS_PATH + "/" + encodeURIComponent(code) + ".json"; }
-async function fetchRoom(code){
-  var res = await fetch(roomUrl(code));
-  if(!res.ok) throw new Error("http-" + res.status);
-  var data = await res.json();
-  if(data == null) throw new Error("room-not-found");
-  return data;
-}
 function applyRoom(data){
   state.pools = data.pools || [];
   state.players = data.players || [];
@@ -2168,7 +2133,7 @@ function withAllData(fn){
   var keep = SRC; SRC = SNAP.state === "ok" ? mergedExt() : null;
   try{ return fn(); } finally { SRC = keep; }
 }
-function renderFavBlock(){
+function renderFavTeams(){
   var favs = myFavs();
   if(!state.me) return "";
   if(!favs.length) return '<p class="points-sub fav-tip">Astuce : ouvrez la fiche d\'une équipe et touchez &#9734; pour la suivre ici dans &laquo; Mes équipes &raquo;.</p>';
@@ -2299,26 +2264,6 @@ function agoLabel(t){
   if(hrs < 36) return "il y a " + hrs + " h";
   return "depuis le " + new Date(t).toLocaleString("fr-FR", {weekday:"short", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});
 }
-function robotIssues(){
-  if(!SNAP.generated) return [];
-  var out = [], now = Date.now(), gen = new Date(SNAP.generated).getTime(), eg = new Date(SNAP.ehlGenerated || SNAP.generated).getTime();
-  if(now - gen > 26 * 3600e3) out.push("hockey.be (toutes les poules) : dernière mise à jour " + agoLabel(gen));
-  var today = todayIso(), yday = addDaysIso(-1);
-  var ehlDay = EXT.matches.some(function(m){ return /^(ehl|fihpl|nlhk)-/.test(m.pool) && (m.date === today || (m.date === yday && !hasScore(m))); });
-  var ehlLive = EXT.matches.some(function(m){ return /^(ehl|fihpl|nlhk)-/.test(m.pool) && m.date === today && kickoff(m) && kickoff(m) < now; });
-  if(ehlDay && ehlLive && now - eg > 75 * 60e3){
-    var why = SNAP.ehlStatus && SNAP.ehlStatus.ok === false ? " (site de l'EHL indisponible)" : "";
-    out.push("EHL : derniers scores " + agoLabel(eg) + why);
-  }
-  return out;
-}
-function staleBanner(){
-  var iss = robotIssues();
-  if(!iss.length) return "";
-  return '<div class="stale-banner"><b>Données en retard</b><span>' + iss.map(escapeHtml).join("<br>") + '</span>' +
-    '<span class="stale-sub">Depuis le nouveau site hockey.be (25/11/2026), tous les scores passent par le robot.</span>' +
-    '<a class="btn btn-sm" href="' + ROBOT_URL + '" target="_blank" rel="noopener">Relancer le robot (GitHub)</a></div>';
-}
 function isIndoorPid(pid){ return /\bIndoor\b/.test(poolName(pid)); }   /* 28/11 : aussi « ... HWB (Indoor) » */
 function surfOfPid(pid){ return isIndoorPid(pid) ? "in" : "out"; }
 var SURF_LABEL = {out:"Outdoor", "in":"Indoor"};
@@ -2405,11 +2350,17 @@ async function loadSnapshotNow(){
         EXT.standings[pid] = d.standings[pid].map(function(t){ return {rank:t[0], team:t[1], j:t[2], g:t[3], p:t[4], n:t[5], bp:t[6], bc:t[7], pts:t[8]}; });
       });
       EXT.loaded = {}; pools.forEach(function(p){ EXT.loaded[p[0]] = true; });
-      mergeLogos(d.logos, d.logosMissing); mergeLogoUrls(d.logoUrls); SNAP.state = "ok"; SNAP.generated = d.generated; SNAP.scoresGenerated = d.scoresGenerated || null; SNAP.ehlGenerated = d.ehlGenerated || d.generated; SNAP.ehlStatus = d.ehlStatus || null; SNAP.checked = Date.now(); render();
-      return;
+      mergeLogoUrls(d.logoUrls); SNAP.state = "ok"; SNAP.generated = d.generated; SNAP.scoresGenerated = d.scoresGenerated || null; SNAP.ehlGenerated = d.ehlGenerated || d.generated; SNAP.ehlStatus = d.ehlStatus || null; SNAP.checked = Date.now();
+      return snapshotRead();
     }catch(e){}
   }
-  SNAP.state = "error"; render();
+  SNAP.state = "error";
+  snapshotRead();
+}
+/* apres chaque lecture du fichier du robot : index par poule (apiGetPool), dessin, poules indoor de la partie */
+function snapshotRead(){
+  noteRobot(); render();
+  try{ syncInPools(); }catch(e){}
 }
 function srcMatches(){ return SRC ? SRC.matches : state.matches; }
 function srcStandings(){ return SRC ? SRC.standings : state.standings; }
@@ -2430,7 +2381,6 @@ async function loadExtPools(pids, force){
       var pid = queue.shift();
       try{
         var res = await apiGetPool(pid);
-        res[0].concat(res[1]).forEach(noteLogos);
         res[0].forEach(function(r){ var dv = stripHtml(r[0]).split(" | "); put({pool:pid, teamA:teamName(r[3]), teamB:teamName(r[r.length-1]), date:isoDate(dv[0]), time:(r[1]||"").slice(0,5), venue:dv[1] || null}); });
         dedupeResults(res[1], res[0]).forEach(function(r){ var sc = stripHtml(r[5] || ""), mm = /(\d+)\s*-\s*(\d+)/.exec(sc);
           put({pool:pid, teamA:teamName(r[3]), teamB:teamName(r[r.length-1]), date:isoDate(r[0]), time:(r[1]||"").slice(0,5),
@@ -2472,11 +2422,6 @@ function standingOf(team, pool){
   var norm = function(x){ return String(x).toLowerCase().replace(/\s+/g," ").trim(); };
   return st.find(function(t){ return norm(t.team) === norm(team); }) || null;
 }
-function teamLine(team, pool){
-  var s = standingOf(team, pool);
-  var pos = s ? '<span class="team-pos">' + s.rank + (s.rank === 1 ? "er" : "e") + ' &middot; ' + s.pts + ' pts &middot; ' + s.bp + '-' + s.bc + '</span>' : '';
-  return '<div class="info-team"><div class="info-team-name"><span class="team-link" data-action="goto-team" data-team="' + escapeHtml(team) + '">' + escapeHtml(team) + '</span></div>' + pos + '<div class="form-row">' + formChips(team, 5, surfOfPid(pool)) + '</div></div>';
-}
 function standingsTable(pid, hlTeam){
   var st = srcStandings()[pid] || [];
   if(!st.length) return "";
@@ -2495,15 +2440,6 @@ function matchRow(m, focusTeam){
   if(focusTeam && hasScore(m)){ var r = resultFor(focusTeam, m); badge = '<span class="form-chip form-' + r + '">' + r + '</span>'; }
   return '<div class="match-row"><div class="row-meta">' + formatDate(m.date) + ' &middot; ' + escapeHtml(poolName(m.pool)) + bellHtml(m) + '</div>' +
     '<div class="row-main">' + badge + '<span class="row-team row-a"><span class="team-link" data-action="goto-team" data-team="' + escapeHtml(m.teamA) + '">' + escapeHtml(m.teamA) + '</span>' + logoImg(m.teamA) + '</span>' + sc + '<span class="row-team row-b">' + logoImg(m.teamB) + '<span class="team-link" data-action="goto-team" data-team="' + escapeHtml(m.teamB) + '">' + escapeHtml(m.teamB) + '</span></span></div></div>';
-}
-function renderMatchInfo(m){
-  var h2h = playedMatchesOf(m.teamA, surfOfPid(m.pool)).filter(function(x){ return x.teamA === m.teamB || x.teamB === m.teamB; });
-  var html = '<div class="match-info">';
-  html += '<div class="info-grid">' + teamLine(m.teamA, m.pool) + teamLine(m.teamB, m.pool) + '</div>';
-  html += '<div class="info-sub">Confrontations cette saison</div>';
-  html += h2h.length ? h2h.map(function(x){ return matchRow(x); }).join("") : '<p class="points-sub" style="margin:4px 0;">Pas encore de match entre ces équipes.</p>';
-  html += '<p class="points-sub" style="margin:8px 0 0;">Forme : 5 derniers matchs, le plus récent à gauche (V victoire, N nul, D défaite).</p>';
-  return html + '</div>';
 }
 function poolCat(pid){ var p = ALL_POOLS.find(function(x){ return x[0] === pid; }); return p ? poolGroup(p[1]) : pid; }
 function extCategories(){
@@ -2611,27 +2547,13 @@ function missingListSurf(surf){
   return sortMatches(state.matches.filter(function(m){ return inSurf(m, surf) && !hasScore(m) && !isLocked(m) && m.date && m.date >= wr.start && m.date <= wr.end && !hasPred(m); }));
 }
 /* ===================== v2 : logos des clubs (hockey.be) ===================== */
-/* nom du club -> code du logo ; rempli par le fichier du robot et par les lectures en direct de hockey.be,
-   garde sur l'appareil pour s'afficher tout de suite a l'ouverture */
-var LOGOS = (function(){ try{ return JSON.parse(getLocal("hb-logos") || "{}") || {}; }catch(e){ return {}; } })();
-var logoSaveT = null;
-function saveLogos(){ clearTimeout(logoSaveT); logoSaveT = setTimeout(function(){ setLocal("hb-logos", JSON.stringify(LOGOS)); }, 500); }
-var LOGO_MISSING = {};
 /* drapeaux des equipes nationales (Pro League) et, depuis le 25/11/2026, logos des clubs belges : adresse complete donnee par le robot */
 function mergeLogoUrls(map){ if(!map) return; Object.keys(map).forEach(function(t){ if(!LOGO_EXTRA[t] || LOGO_EXTRA[t].robot){ LOGO_EXTRA[t] = [map[t]]; LOGO_EXTRA[t].robot = true; } }); }
-function mergeLogos(map, missing){ LOGO_MISSING = {}; (missing || []).forEach(function(c){ LOGO_MISSING[c] = true; }); if(!map) return; var ch = false; Object.keys(map).forEach(function(c){ if(LOGOS[c] !== map[c]){ LOGOS[c] = map[c]; ch = true; } }); if(ch) saveLogos(); }
-function noteLogos(r){
-  if(!r || r.length < 6) return;
-  [[r[3], r[4]], [r[r.length - 1], r[r.length - 2]]].forEach(function(p){
-    var c = /<span[^>]*>([\s\S]*?)<\/span>/.exec(String(p[0] || "")), m = /logos\/50x50\/([0-9A-Fa-f]{32})\.png/.exec(String(p[1] || ""));
-    if(c && m){ var name = stripHtml(c[1]); if(name && LOGOS[name] !== m[1].toUpperCase()){ LOGOS[name] = m[1].toUpperCase(); saveLogos(); } }
-  });
-}
 /* logos absents de hockey.be (erreur 404) : copie dans le repo, sinon site du club */
 /* adresse complete (et ?v= pour forcer un nouveau chargement) : marche aussi si la page est ouverte ailleurs que sur github.io */
 var LOGO_EXTRA = {"Uccle Sport": ["https://pierresmons.github.io/pronos-hockey/logo-uccle-sport.svg?v=2", "https://www.ucclesport.be/blason/assets/logo.svg"]};
 function logoImg(team, cls){
-  var club = teamParts(team).club, code = LOGOS[club], ex = LOGO_EXTRA[club], src, alt = "";
+  var club = teamParts(team).club, ex = LOGO_EXTRA[club], src, alt = "";
   if(ex){ src = ex[0]; alt = ex[1] || ""; }
   else return ""; /* V3.16 : les anciennes images hockey.be (logos/50x50) n'existent plus ; le robot donne les nouvelles adresses */
   return '<img class="logo' + (cls ? ' ' + cls : '') + '" src="' + src + '"' + (alt ? ' data-alt="' + alt + '"' : '') + ' alt="" loading="lazy" onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.removeAttribute(\'data-alt\');}else this.remove()">';
@@ -2639,7 +2561,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.22 · 05/12/2026";
+var APP_VERSION = "3.23 · 07/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -2686,6 +2608,7 @@ function render(){
   });
   if(state.inviteOpen) drawInviteQR();
   scheduleNotifs();
+  setTabsH();
 }
 function renderTop(inRoom){
   var html = '<header class="top"><div class="top-l"><div class="brand">Pronos <span>hockey</span></div>';
@@ -2744,8 +2667,8 @@ function renderPronos(){
     var ms = byDay[d], allDone = ms.every(isLocked);
     var folded = weekOpen && allDone && !state.dayOpen[d];
     if(weekOpen && allDone){
-      var pts = 0, n = 0;
-      ms.forEach(function(m){ var p = myPred(m); if(p && p.a !== undefined && hasScore(m)){ n++; pts += computePoints(p, m) || 0; } });
+      var pts = 0;
+      ms.forEach(function(m){ var p = myPred(m); if(p && p.a !== undefined && hasScore(m)) pts += computePoints(p, m) || 0; });
       html += '<button class="day day-fold" data-action="day-fold" data-day="' + escapeHtml(d) + '"><span>' + dayTitle(d) + '</span><span class="day-sum">' + ms.length + ' match' + (ms.length > 1 ? 's' : '') + ' &middot; ' + pts + ' pt' + (pts > 1 ? 's' : '') + ' ' + (folded ? '&#9662;' : '&#9652;') + '</span></button>';
     } else html += '<h3 class="day">' + dayTitle(d) + '</h3>';
     if(!folded) ms.forEach(function(m){ html += rowHtml(m); });
@@ -2816,15 +2739,16 @@ function rowDetail(m, pr, locked, done){
 }
 
 /* ===================== v2 : Classement ===================== */
-renderClassement = (function(orig){ return function(){
+/* Classement : choix « surface / Total » au-dessus du classement de la surface (renderClassementBody) */
+function renderClassement(){
   LB_SURF = true;
   try{
     var g = gSurf(), seg = '<div class="mbar mbar-plain" style="margin-bottom:6px"><div class="seg">' + [[false, "Classement " + SURF_LABEL[g]], [true, "Total (outdoor + indoor)"]].map(function(v){
       return '<button class="seg-btn' + (!!state.lbTotal === v[0] ? " on" : "") + '" data-action="lb-total" data-v="' + (v[0] ? 1 : 0) + '">' + v[1] + '</button>'; }).join("") + '</div></div>';
-    return seg + orig();
+    return seg + renderClassementBody();
   } finally { LB_SURF = false; }
-}; })(renderClassement);
-function renderClassement(){
+}
+function renderClassementBody(){
   var view = state.lbView;
   var totals = view === "all" ? playerTotals() : playerTotals(weekFilter(view === "w0" ? 0 : -1));
   var hasSeason = state.seasonOn && view === "all" && seasonList().length > 0, stot = hasSeason ? seasonTotals() : {};
@@ -2956,8 +2880,9 @@ function rankTip(i, x){
 }
 
 /* ===================== v2 : partager le classement (texte) ===================== */
-shareLbText = (function(orig){ return function(){ LB_SURF = true; try{ var t = orig(); return (state.lbTotal ? "Total outdoor + indoor\n" : SURF_LABEL[gSurf()] + "\n") + t; } finally { LB_SURF = false; } }; })(shareLbText);
-function shareLbText(){
+/* Texte partage du classement : surface ou Total en premiere ligne */
+function shareLbText(){ LB_SURF = true; try{ var t = shareLbBody(); return (state.lbTotal ? "Total outdoor + indoor\n" : SURF_LABEL[gSurf()] + "\n") + t; } finally { LB_SURF = false; } }
+function shareLbBody(){
   var tot = playerTotals(), stot = state.seasonOn ? seasonTotals() : {};
   Object.keys(tot).forEach(function(p){ tot[p].points += (stot[p] || {pts:0}).pts; });
   var rows = rankRows(tot), lines = ["Pronos hockey - partie " + state.room, "", "Classement général :"];
@@ -3306,11 +3231,6 @@ function mbar(back, surfHtml, modeHtml, weekHtml){
   return '<div class="mbar">' + (r1 ? '<div class="mbar-r">' + r1 + '</div>' : '') +
     '<div class="mbar-r">' + modeHtml + (weekHtml || '<span class="mwk"></span>') + '</div></div>';
 }
-surfSeg = function(){ return ""; };   /* V3.17 : la pastille du haut choisit la surface */
-function surfSeg(cur, action){
-  return '<div class="seg mseg">' + [["out","Outdoor"],["in","Indoor"]].map(function(o){
-    return '<button class="seg-btn' + (cur === o[0] ? ' on' : '') + '" data-action="' + action + '" data-surf="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>';
-}
 function modeSeg(weekOn, action, attr){
   return '<div class="seg mseg mmode"><button class="seg-btn' + (weekOn ? ' on' : '') + '" data-action="' + action + '" ' + attr[0] + '>Semaine</button>' +
     '<button class="seg-btn' + (!weekOn ? ' on' : '') + '" data-action="' + action + '" ' + attr[1] + '>Saison</button></div>';
@@ -3330,7 +3250,7 @@ function renderTeamPage(t, back){
   if(surfs.length) surfs = [surfs.indexOf(pick) !== -1 ? pick : surfs[0]];
   if(!surfs.length) return (back || "") + emptyBox(escapeHtml(t), SNAP.state === "loading" ? "Chargement des données hockey.be..." : "Aucun match " + SURF_LABEL[gSurf()].toLowerCase() + " pour cette équipe" + (withAllData(function(){ return srcMatches().some(function(m){ return m.teamA === t || m.teamB === t; }); }) ? " : touche la pastille " + SURF_LABEL[gSurf()] + " en haut pour voir l\u2019autre surface." : "."));
   var fv = isFav(t), today = todayIso();
-  var html = mbar(back, both ? surfSeg(surfs[0], "fav-surf") : "", modeSeg(state.mWeek !== null, "mweek-mode", ['data-on="1"', 'data-on="0"']),
+  var html = mbar(back, "", modeSeg(state.mWeek !== null, "mweek-mode", ['data-on="1"', 'data-on="0"']),
     state.mWeek !== null ? weekMini(state.mWeek, "mweek") : "");
   surfs.forEach(function(sf, idx){
     var mine = all.filter(function(m){ return (m.teamA === t || m.teamB === t) && surfOfPid(m.pool) === sf; });
@@ -3636,7 +3556,6 @@ function renderDateSearch(dq){
    (sauf équipe favorite), lien pour les afficher. Club suivi : hbrooms/<partie>/favClubs/<joueur> = [clubs]. */
 function myClubs(){ return (state.me && (state.favClubs || {})[state.me]) || []; }
 function clubTeams(club){ return allTeams().filter(function(t){ return teamParts(t).club === club; }); }
-function clubAge(code){ var m = /^U(\d+)/.exec(code || ""); return m ? +m[1] : 99; }
 function clubSearchHtml(q){
   var seen = {}, clubs = [];
   allTeams().forEach(function(t){ var c = teamParts(t).club; if(seen[c]) return; seen[c] = 1;
@@ -3662,7 +3581,7 @@ function renderClubPage(club, back){
   var isMine = function(t){ return teamParts(t).club === club; };
   var week = srcMatches().filter(function(m){ return m.date && m.date >= wr.start && m.date <= wr.end && (isMine(m.teamA) || isMine(m.teamB)); });
   /* indoor et outdoor = deux championnats separes : on respecte toujours le choix, meme si la semaine est vide */
-  var cs = clubSurfs(isMine), hasOut = cs.out, hasIn = cs["in"];
+  var cs = clubSurfs(isMine);
   var surf = clubSurfPick(cs);
   week = week.filter(function(m){ return surfOfPid(m.pool) === surf; });
   var items = week.map(function(m){
@@ -3680,7 +3599,7 @@ function renderClubPage(club, back){
   if(!state.clubSmall) items = items.filter(function(i){ return small.indexOf(i) === -1; });
   var followed = myClubs().indexOf(club) !== -1;
   var weekMode = state.clubMode !== "season";
-  var html = mbar(back, hasOut && hasIn ? surfSeg(surf, "club-surf") : "", modeSeg(weekMode, "club-mode", ['data-mode="week"', 'data-mode="season"']),
+  var html = mbar(back, "", modeSeg(weekMode, "club-mode", ['data-mode="week"', 'data-mode="season"']),
     weekMode ? weekMini(state.clubWeek || 0, "clubweek") : "");
   html += '<div class="club-page"><div class="club-head"><span class="club-crest">' + (logoImg(teams[0] || club) || '<b>' + escapeHtml(club.slice(0, 2).toUpperCase()) + '</b>') + '</span>' +
     '<div class="club-title"><div class="club-name">' + escapeHtml(club) + '</div><div class="club-meta">' + teams.length + ' équipe' + (teams.length > 1 ? 's' : '') + '</div></div>' +
@@ -3755,12 +3674,13 @@ async function toggleClubFav(c){
   showToast(!ok ? "Enregistrement impossible (connexion ?)" : (i === -1 ? c + " ajouté à Mes équipes" : c + " retiré de Mes équipes"));
 }
 /* Mes équipes : les clubs suivis en tête */
-renderFavBlock = (function(orig){ return function(){
+/* Mes equipes : equipes suivies de la surface (renderFavTeams), clubs et poules suivis en tete */
+function renderFavBlock(){
   /* Mes équipes : une seule surface à la fois (bascule Outdoor / Indoor, V2.18) */
   var keep = state.surf, fs = favSurfNow(), h;
   state.surf = fs;
   var hidden = 0;
-  try{ h = orig(); hidden = myFavs().filter(function(t){ return !withAllData(function(){ return teamSurfaces(t, srcMatches()).length; }); }).length; } finally { state.surf = keep; }
+  try{ h = renderFavTeams(); hidden = myFavs().filter(function(t){ return !withAllData(function(){ return teamSurfaces(t, srcMatches()).length; }); }).length; } finally { state.surf = keep; }
   /* V3.17 : plus de bascule ici, la pastille du haut choisit la surface pour toute l'app */
   var tog = (hidden ? '<p class="points-sub" style="margin:0 0 8px;">' + hidden + ' équipe' + (hidden > 1 ? 's' : '') + ' sans match ' + (fs === "in" ? "indoor" : "outdoor") + ' cette saison.</p>' : '');
   var title = '<h2 class="section-title" style="font-size:18px;margin-top:4px;">Mes équipes &#9733;</h2>';
@@ -3772,7 +3692,7 @@ renderFavBlock = (function(orig){ return function(){
   }).join("") + fp.map(poolFavRow).join("") + '</div>';
   if(!myFavs().length) return '<h2 class="section-title" style="font-size:18px;margin-top:4px;">Mes équipes &#9733;</h2>' + cl;
   return h.indexOf('<div class="fav-grid">') !== -1 ? h.replace('<div class="fav-grid">', cl + '<div class="fav-grid">') : h + cl;
-}; })(renderFavBlock);
+}
 /* Bascule Outdoor / Indoor de Mes équipes : automatique (indoor de décembre à février), modifiable ;
    le choix manuel est oublié quand la période automatique change. */
 function favSurfAuto(){ var mo = new Date().getMonth() + 1; return (mo === 12 || mo <= 2) ? "in" : "out"; }
@@ -3912,7 +3832,7 @@ function clubNextDate(isMine, surf, wr){
   return {date:d, after:!!after, w:Math.floor((dd - w0) / 864e5 / 7)};
 }
 function renderClubSeason(club, isMine){
-  var cs = clubSurfs(isMine), hasIn = cs["in"] && cs.out;
+  var cs = clubSurfs(isMine);
   var surf = clubSurfPick(cs);
   var all = clubSeasonResults(club, isMine, surf);
   var f = clubFilters();
@@ -4066,9 +3986,9 @@ function clubEvolution(list){
 /* Depuis le 05/11/2026, hockey.be écrit « Wellington U19B-1 Outdoor » (avant : « ... Outdoor Semaine »).
    On enlève le suffixe dans les deux cas, et on fusionne les matchs déjà enregistrés en double. */
 var SUFFIX_RE = / (Outdoor|Indoor|Récréatif|Recreatif|Trimmers)( Semaine| Week)?$/i;
-teamName = function(h){
+function teamName(h){
   return stripHtml(h).replace(/\s*\|\s*/, " ").replace(/ (Outdoor|Indoor|Récréatif|Recreatif|Trimmers) Semaine/i, "").trim().replace(SUFFIX_RE, "").trim();
-};
+}
 async function cleanSuffixDupes(){
   if(!state.room || !state.matches.length) return 0;
   var byId = {}, up = {}, keep = [], n = 0;
@@ -4095,9 +4015,10 @@ async function cleanSuffixDupes(){
   try{ await fetch(roomUrl(state.room), {method:"PATCH", headers:{"Content-Type":"text/plain;charset=UTF-8"}, body:JSON.stringify(up)}); }catch(e){}
   return n;
 }
-syncFromHockeyBe = (function(orig){ return async function(){
-  await cleanSuffixDupes(); var r = await orig(); await cleanSuffixDupes(); return r;
-}; })(syncFromHockeyBe);
+/* Mise a jour des matchs de la partie depuis le fichier du robot, avec nettoyage des noms en double avant et apres */
+async function syncFromHockeyBe(){
+  await cleanSuffixDupes(); var r = await syncRoomMatches(); await cleanSuffixDupes(); return r;
+}
 /* ===================== Récap du lundi (V2.10) ===================== */
 /* Message dans la discussion : points de la semaine passée, scores exacts et meilleur joker, classement général
    avec les places gagnées ou perdues. Calculé dans l'app (mêmes règles que le classement).
@@ -4210,61 +4131,18 @@ function renderRecapAdmin(rc){
   if(done) h += '<p class="points-sub" style="margin:6px 0 0;">Déjà publié le ' + new Date(done.at).toLocaleString("fr-FR", {weekday:"long", hour:"2-digit", minute:"2-digit"}) + (done.auto ? ' (automatique)' : '') + '.</p>';
   return h;
 }
-/* ===================== Actualiser les scores depuis l'app (V2.8) ===================== */
-/* Bouton en haut : relit la partie, le fichier du robot, puis hockey.be en direct pour les poules
-   de mes equipes (matchs a +/- 10 jours) et de l'ecran Matchs ouvert. Les lectures en direct sont gardees
-   12 h sur l'appareil et passent devant un fichier du robot plus ancien. */
-var LIVE_KEY = "hb-live2";
-var LIVE = (function(){ try{ var o = JSON.parse(getLocal(LIVE_KEY) || "{}") || {}, lim = Date.now() - 12 * 3600e3;
-  Object.keys(o).forEach(function(p){ if(!o[p] || !(o[p].at > lim)) delete o[p]; }); return o; }catch(e){ return {}; } })();
-function saveLive(){
-  var ks = Object.keys(LIVE).sort(function(a, b){ return LIVE[b].at - LIVE[a].at; });
-  ks.slice(25).forEach(function(k){ delete LIVE[k]; });
-  try{ setLocal(LIVE_KEY, JSON.stringify(LIVE)); }catch(e){}
-}
-/* V3.7 : une lecture en direct de hockey.be peut revenir d'une copie trop ancienne (sans le score) ;
-   elle ne doit jamais effacer un score que le fichier du robot a deja (22/11 : Embourg - Leopold sur l'ecran de la Tesla). */
-var ROBOT_SC = {}, ROBOT_ST = {}, ROBOT_M = {};
-function rkey(m){ return m.pool + "|" + m.teamA + "|" + m.teamB + "|" + (m.date || ""); }
+/* matchs et classements du fichier du robot, par poule (lus par apiGetPool) */
+var ROBOT_ST = {}, ROBOT_M = {};
 function noteRobot(){
-  ROBOT_SC = {}; ROBOT_ST = {}; ROBOT_M = {};
-  EXT.matches.forEach(function(m){ if(hasScore(m)) ROBOT_SC[rkey(m)] = {a:m.scoreA, b:m.scoreB, s:m.status || null};
-    (ROBOT_M[m.pool] = ROBOT_M[m.pool] || []).push(Object.assign({}, m)); });
+  ROBOT_ST = {}; ROBOT_M = {};
+  EXT.matches.forEach(function(m){ (ROBOT_M[m.pool] = ROBOT_M[m.pool] || []).push(Object.assign({}, m)); });
   Object.keys(EXT.standings || {}).forEach(function(p){ ROBOT_ST[p] = EXT.standings[p]; });
 }
-function playedSum(st){ var n = 0; (st || []).forEach(function(r){ n += +(r.j || r[2] || 0) || 0; }); return n; }
-function keepRobotScores(pid){
-  var fixed = 0;
-  /* un match connu du robot mais absent de la lecture en direct (copie incomplete) est repris */
-  var have = {}; EXT.matches.forEach(function(m){ if(m.pool === pid) have[m.teamA + "|" + m.teamB] = 1; });
-  (ROBOT_M[pid] || []).forEach(function(m){ if(!have[m.teamA + "|" + m.teamB]){ EXT.matches.push(Object.assign({}, m)); fixed++; } });
-  EXT.matches.forEach(function(m){
-    if(m.pool !== pid || hasScore(m)) return;
-    var r = ROBOT_SC[rkey(m)]; if(!r) return;
-    m.scoreA = r.a; m.scoreB = r.b; if(r.s) m.status = r.s; fixed++;
-  });
-  if(ROBOT_ST[pid] && playedSum(ROBOT_ST[pid]) > playedSum(EXT.standings[pid])) EXT.standings[pid] = ROBOT_ST[pid];
-  return fixed;
-}
-function applyLive(){
-  var gen = SNAP.generated ? new Date(SNAP.generated).getTime() : 0;
-  Object.keys(LIVE).forEach(function(pid){
-    var L = LIVE[pid]; if(!L || !(L.at > gen) || !L.m) return;
-    EXT.matches = EXT.matches.filter(function(m){ return m.pool !== pid; }).concat(L.m.map(function(m){ return Object.assign({}, m); }));
-    if(L.st && L.st.length) EXT.standings[pid] = L.st;
-    EXT.loaded[pid] = true; EXT.live = EXT.live || {}; EXT.live[pid] = new Date(L.at);
-    keepRobotScores(pid);
-  });
-}
-loadSnapshotNow = (function(orig){ return async function(){ await orig(); noteRobot(); applyLive(); render(); }; })(loadSnapshotNow);
-loadExtPools = (function(orig){ return async function(pids, force){
-  var t0 = Date.now(); await orig(pids, force); var ch = false;
-  pids.forEach(function(pid){ keepRobotScores(pid); });
-  pids.forEach(function(pid){ var lv = EXT.live && EXT.live[pid];
-    if(lv && lv.getTime() >= t0){ LIVE[pid] = {at:lv.getTime(), m:EXT.matches.filter(function(m){ return m.pool === pid; }), st:EXT.standings[pid] || []}; ch = true; } });
-  if(ch && false) saveLive(); /* V3.16 : les « lectures en direct » sont maintenant le fichier du robot, rien a garder */
-}; })(loadExtPools);
-LIVE = {}; saveLive();
+/* 07/12/2026 : anciennes donnees gardees sur l'appareil (lectures en direct, codes de logos), plus utilisees */
+setLocal("hb-live2", null); setLocal("hb-logos", null);
+/* ===================== Actualiser les scores depuis l'app (V2.8) ===================== */
+/* Bouton en haut : relit la partie et le fichier du robot (depuis le 25/11/2026, tous les scores passent par lui),
+   puis les poules de mes equipes (matchs a +/- 10 jours) et de l'ecran Matchs ouvert. */
 function livePoolsToRefresh(){
   var list = [], add = function(p){ p = String(p || ""); if(/^\d+$/.test(p) && state.pools.indexOf(p) === -1 && list.indexOf(p) === -1) list.push(p); };
   var src = SNAP.state === "ok" ? mergedExt().matches : EXT.matches, favs = myFavs(), lo = addDaysIso(-10), hi = addDaysIso(10);
@@ -4282,7 +4160,6 @@ function livePoolsToRefresh(){
 async function refreshAll(){
   if(state.refreshing) return;
   state.refreshing = true; render();
-  var t = Date.now();
   try{
     await refreshCloud();
     await loadSnapshot(true);
@@ -4590,58 +4467,11 @@ function renderFixRows(){
   return html;
 }
 function renderFixScores(){
-  var q = fold(state.fixQ.trim()), lim = addDaysIso(7);
-  var list = sortMatches(state.matches.filter(function(m){
-    return (m.date ? m.date <= lim : true) && (!q || skey(m.teamA + " " + m.teamB).indexOf(q) !== -1);
-  })).reverse();
   var html = '<details class="admin-form fix-scores" id="fix-scores"' + (state.fixOpen ? ' open' : '') + '><summary><span class="section-title" style="font-size:19px;">Corriger un score</span><span class="fix-sub">Rarement utile : hockey.be envoie les scores tout seul</span></summary>';
   html += '<p class="section-hint" style="margin-top:10px;">Un score corrige à la main n\'est plus écrasé par hockey.be (bouton "Rendre à hockey.be" pour annuler).</p>';
   html += '<span class="clr-wrap"><input type="search" class="inline-input search-input" id="fix-q" placeholder="Filtrer par équipe" value="' + escapeHtml(state.fixQ) + '" autocomplete="off"></span>';
   html += '<div id="fix-body">' + renderFixRows() + '</div>';
   return html + '</details>';
-}
-
-/* ===================== Resultats en retard chez hockey.be (V2.22) ===================== */
-/* hockey.be garde une copie de ses reponses : le 07/11, la copie des resultats U19 Nat. 2 datait d'avant
-   les matchs de 15h et est restee jusqu'au soir. Si un match du programme est termine depuis plus de 1h30
-   mais plus recent que le dernier score recu, on redemande avec des dates jamais demandees (changent tous
-   les quarts d'heure) : hockey.be n'a pas de copie pour cette demande et repond avec des donnees fraiches. */
-function lastScoredIso(results){
-  var out = "";
-  (results || []).forEach(function(r){ if(/(\d+)\s*-\s*(\d+)/.test(stripHtml(r[5] || ""))){ var d = isoDate(r[0]) || ""; if(d > out) out = d; } });
-  return out;
-}
-function resultsStale(program, results){
-  var last = lastScoredIso(results), now = Date.now();
-  return (program || []).some(function(r){
-    var d = isoDate(stripHtml(r[0]).split(" | ")[0]), t = (r[1] || "").slice(0, 5);
-    if(!d || !/^\d\d:\d\d$/.test(t) || d <= last) return false;
-    var st = new Date(d + "T" + t + ":00").getTime();
-    return st + 90 * 60000 < now && now - st < 3 * 864e5;
-  });
-}
-async function apiGetFresh(pid, endpoint){
-  var k = Math.floor(Date.now() / 9e5) % 60;
-  var vs = [[SEASON_FROM, shiftIso(SEASON_TO, 3 + k)], [shiftIso(SEASON_FROM, 1), shiftIso(SEASON_TO, 70 + k)]];
-  for(var i = 0; i < vs.length; i++){
-    try{
-      var r = await fetch(API + "?lang=fr&dump=&clubid=&facilityid=&poolid=" + encodeURIComponent(pid) + "&from=" + vs[i][0] + "&to=" + vs[i][1] + "&endpoint=" + endpoint);
-      if(r.ok){ var j = await r.json(); if(j.data && j.data.length) return j.data; }
-    }catch(e){}
-  }
-  return null;
-}
-async function apiGetPool(pid){
-  var res = await Promise.all([apiGet(pid, "program"), apiGet(pid, "results"), apiGet(pid, "standing")]);
-  if(resultsStale(res[0], res[1])){
-    var f = await apiGetFresh(pid, "results");
-    if(f && lastScoredIso(f) > lastScoredIso(res[1])){
-      res[1] = f;
-      var st = await apiGetFresh(pid, "standing");
-      if(st) res[2] = st;
-    }
-  }
-  return res;
 }
 
 /* ===================== V3.16 : nouveau site hockey.be (25/11/2026) ===================== */
@@ -4660,7 +4490,7 @@ function robotTime(){
   return t.length ? new Date(Math.max.apply(null, t)) : null;
 }
 function dmy(iso){ return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; }
-apiGetPool = async function(pid){
+async function apiGetPool(pid){
   await robotFresh();
   if(SNAP.state !== "ok") throw new Error("fichier du robot indisponible");
   var ms = ROBOT_M[pid] || [], program = [], results = [];
@@ -4671,7 +4501,7 @@ apiGetPool = async function(pid){
   });
   var standing = (ROBOT_ST[pid] || []).map(function(t){ return [t.rank, t.team, t.j, t.g, t.p, t.n, t.bp, t.bc, t.pts]; });
   return [program, results, standing];
-};
+}
 
 /* ===================== Alerte « Données en retard » (V2.23) ===================== */
 /* Avant : l'EHL, la Pro League et la Hoofdklasse etaient toutes annoncees « EHL », et l'alerte sortait pour
@@ -4680,7 +4510,7 @@ apiGetPool = async function(pid){
 var COMP_LABEL = {ehl:"EHL", fihpl:"Pro League", nlhk:"Hoofdklasse"};
 function compOfPid(pid){ var m = /^(ehl|fihpl|nlhk)-/.exec(pid || ""); return m ? m[1] : null; }
 function matchConcernsMe(m){ return state.pools.indexOf(m.pool) !== -1 || isFav(m.teamA) || isFav(m.teamB); }
-robotIssues = function(){
+function robotIssues(){
   if(!SNAP.generated) return [];
   var out = [], now = Date.now(), gen = new Date(SNAP.generated).getTime(), eg = new Date(SNAP.ehlGenerated || SNAP.generated).getTime();
   if(now - gen > 26 * 3600e3){
@@ -4704,15 +4534,14 @@ robotIssues = function(){
     });
   }
   return out;
-};
-staleBanner = function(){
+}
+function staleBanner(){
   var iss = robotIssues();
   if(!iss.length) return "";
-  var ext = iss.some(function(i){ return !/^hockey\.be/.test(i.text); });
   return '<div class="stale-banner"><b>Données en retard</b><span>' + iss.map(function(i){ return escapeHtml(i.text); }).join("<br>") + '</span>' +
     '<span class="stale-sub">' + 'Depuis le nouveau site hockey.be (25/11/2026), tous les scores passent par le robot.' + '</span>' +
     '<a class="btn btn-sm" href="' + ROBOT_URL + '" target="_blank" rel="noopener">Relancer le robot (GitHub)</a></div>';
-};
+}
 
 /* ===================== Avant-match et score probable (V2.30) ===================== */
 /* Fiche d'avant-match dans le detail d'un match a pronostiquer : classement, forme, buts par match,
@@ -4893,7 +4722,6 @@ function renderClubRanking(){
     rows.sort(function(a, b){ return b[sort] - a[sort] || b.force - a.force; }); rows.forEach(function(r, i){ r.rank = i + 1; }); return {rows:rows, min:I.minT, idx:true}; })();
   var all = clubClassesAll(surf);
   var html = '<h2 class="section-title" style="margin-top:4px;">Classement des clubs</h2>';
-  if(!state.nav.length) html += crSurfSeg(surf);
   html += clubFilterChips(all);
   if(!state.nav.length) html += '<div class="seg cr-sort">' + [["poids","Poids"],["force","Force"],["pct","% victoires"]].map(function(o){ return '<button class="seg-btn' + (sort === o[0] ? ' on' : '') + '" data-action="cr-sort" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>';
   if(SNAP.state === "loading" && !R.rows.length) return html + '<p class="points-sub">Chargement des données hockey.be...</p>';
@@ -4927,7 +4755,6 @@ function renderClubCompare(club){
   html += '<div class="cmp-pick"><input type="search" class="inline-input search-input" id="cmp-q" placeholder="Avec quel club ?" value="' + escapeHtml(state.cmpQ || "") + '" autocomplete="off"><div id="cmp-list" class="chips-wrap">' + cmpListHtml(club) + '</div></div>';
   if(!other) return html;
   var R = clubRankList(surf, "ppm"), all = clubClassesAll(surf, [club, other]);
-  html += '<div class="seg">' + [["out","Outdoor"],["in","Indoor"]].map(function(o){ return '<button class="seg-btn' + (surf === o[0] ? ' on' : '') + '" data-action="cr-surf" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>';
   html += clubFilterChips(all);
   var LA = R.by[club] || [], LB = R.by[other] || [], A = clubAgg(LA), B = clubAgg(LB);
   var I = clubIndexList(surf, false), IR = I.rows.slice().sort(function(a, b){ return b.force - a.force; }); IR.forEach(function(r, i){ r.rank = i + 1; });
@@ -4970,7 +4797,7 @@ function teamEvolution(team, pool){
   var weeks = []; played.forEach(function(m){ var k = weekKey(m.date); if(weeks.indexOf(k) === -1) weeks.push(k); });
   weeks.sort(); if(weeks.length < 2) return '';
   var teams = {}; played.forEach(function(m){ teams[m.teamA] = 1; teams[m.teamB] = 1; }); var nT = Object.keys(teams).length;
-  var pts = {}, diff = {}, gf = {}, pts2 = [];
+  var pts = {}, diff = {}, gf = {};
   var i = 0, serie = [];
   weeks.forEach(function(w){
     while(i < played.length && weekKey(played[i].date) <= w){
@@ -5010,7 +4837,7 @@ function teamEvolution(team, pool){
 /* ===================== V2.37 : panne de reseau ===================== */
 /* Lecture de la partie avec une limite de 15 s ; l'erreur dit la vraie cause :
    room-not-found (la partie n'existe pas), network (pas de reseau ou delai depasse), http-NNN (la base refuse). */
-fetchRoom = async function(code){
+async function fetchRoom(code){
   var timer, res;
   var limit = new Promise(function(_, reject){ timer = setTimeout(function(){ reject(new Error("network")); }, 15000); });
   try{
@@ -5023,7 +4850,7 @@ fetchRoom = async function(code){
     if(e && /^(room-not-found|http-\d+|network)$/.test(e.message)) throw e;
     throw new Error("network");
   }finally{ clearTimeout(timer); }
-};
+}
 function roomErrorText(e){
   var m = e && e.message || "";
   if(m === "room-not-found") return "Partie introuvable. Vérifie le nom.";
@@ -5068,9 +4895,7 @@ var ACTIONS = {
   "goto-club": function(el){ openClub(el.getAttribute("data-club")); },
   "club-fav": function(el){ toggleClubFav(el.getAttribute("data-club")); },
   "pool-fav": function(el){ togglePoolFav(el.getAttribute("data-pool")); },
-  "club-surf": function(el){ setFavSurf(el.getAttribute("data-surf")); render(); },
   "club-small": function(){ state.clubSmall = !state.clubSmall; render(); },
-  "fav-surf": function(el){ setFavSurf(el.getAttribute("data-surf")); render(); },
   "club-mode": function(el){ state.clubMode = el.getAttribute("data-mode"); render(); },
   "club-pub": function(el){ state.clubPub = el.getAttribute("data-v"); state.clubComp = "all"; state.clubAgeY = []; state.clubLvl = "all"; render(); },
   "club-sex": function(el){ state.clubSex = el.getAttribute("data-v"); render(); },
@@ -5080,10 +4905,9 @@ var ACTIONS = {
   "club-detail-close": function(){ state.clubDetail = null; render(); },
   "club-detail-team": function(el){ state.clubDetail = null; openTeam(el.getAttribute("data-team")); },
   "clubrank-open": function(){ pushNav(); state.tab = "matchs"; state.mview = {type:"clubrank"}; state.crAll = false; loadSnapshot(false); render(); window.scrollTo(0, 0); },
-  "cr-surf": function(el){ state.crSurf = el.getAttribute("data-v"); render(); },
   "cr-sort": function(el){ state.crSort = el.getAttribute("data-v"); render(); },
   "cr-all": function(){ state.crAll = !state.crAll; render(); },
-  "club-cmp": function(el){ pushNav(); state.mview = {type:"clubcmp", id:el.getAttribute("data-club"), other:null}; state.cmpQ = ""; state.crSurf = null; loadSnapshot(false); render(); window.scrollTo(0, 0); },
+  "club-cmp": function(el){ pushNav(); state.mview = {type:"clubcmp", id:el.getAttribute("data-club"), other:null}; state.cmpQ = ""; loadSnapshot(false); render(); window.scrollTo(0, 0); },
   "cmp-pick": function(el){ state.mview.other = el.getAttribute("data-club"); state.cmpQ = ""; render(); },
   "watch-fold": function(){ setLocal("hb-watch-fold", getLocal("hb-watch-fold") === "1" ? null : "1"); render(); },
   "watch": async function(el){
@@ -5594,7 +5418,6 @@ function syncInPools(){
     if(isIndoorPid(pid) && !(state.inPools || {})[pid]){ state.inPools = state.inPools || {}; state.inPools[pid] = true; fbSet("inPools/" + pid, true); }
   });
 }
-loadSnapshotNow = (function(orig){ return async function(){ var r = await orig.apply(this, arguments); try{ syncInPools(); }catch(e){} return r; }; })(loadSnapshotNow);
 
 /* ===================== V3.4 : comparer deux equipes (meme surface : outdoor avec outdoor, indoor avec indoor) ===================== */
 function tcTeams(surf){
@@ -5796,16 +5619,13 @@ function bellHtml(m, label){
 
 /* V3.13 : hauteur des onglets (colles en haut sur ordinateur) pour placer les barres fixes juste dessous */
 function setTabsH(){ try{ var t = document.querySelector("nav.tabs"); if(t && getComputedStyle(t).position === "sticky") document.documentElement.style.setProperty("--tabs-h", t.offsetHeight + "px"); }catch(e){} }
-render = (function(orig){ return function(){ var r = orig.apply(this, arguments); setTabsH(); return r; }; })(render);
 window.addEventListener("resize", setTabsH);
 (function(){ var f = function(){ document.documentElement.classList.toggle("scrolled", (window.scrollY || 0) > 4); }; window.addEventListener("scroll", f, {passive:true}); f(); })();
 
 /* V3.14 : barre fixe du classement des clubs (Retour + Outdoor/Indoor, puis tri) */
-crSurfSeg = function(){ return ""; };
-function crSurfSeg(surf){ return '<div class="seg mseg">' + [["out","Outdoor"],["in","Indoor"]].map(function(o){ return '<button class="seg-btn' + (surf === o[0] ? ' on' : '') + '" data-action="cr-surf" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>'; }
 function clubRankBar(back){
-  var surf = crSurf(), sort = state.crSort || "poids"; if(sort === "ppm" || sort === "diff") sort = "poids";
-  return '<div class="mbar"><div class="mbar-r">' + (back || '') + crSurfSeg(surf) + '</div><div class="mbar-r"><div class="seg mseg cr-sort">' +
+  var sort = state.crSort || "poids"; if(sort === "ppm" || sort === "diff") sort = "poids";
+  return '<div class="mbar"><div class="mbar-r">' + (back || '') + '</div><div class="mbar-r"><div class="seg mseg cr-sort">' +
     [["poids","Poids"],["force","Force"],["pct","% victoires"]].map(function(o){ return '<button class="seg-btn' + (sort === o[0] ? ' on' : '') + '" data-action="cr-sort" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div></div></div>';
 }
 
