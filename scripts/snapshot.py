@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-Robot Pronos Hockey : recupere TOUTES les poules de hockey.be (calendrier,
-resultats, classements) et les range dans un seul fichier compact
-data/hockey-snapshot.json, lu par l'onglet Matchs de l'app.
+Robot Pronos Hockey : recupere toutes les poules de hockey.be (calendrier, resultats ; classements calcules)
+et les range dans un seul fichier compact data/hockey-snapshot.json, lu par l'app.
 
-Lance automatiquement par GitHub Actions (.github/workflows/snapshot.yml).
-Python standard uniquement, aucune dependance.
-
-Ajoute aussi les matchs de l'Euro Hockey League (ehlhockey.tv), voir ehl.py.
-  python scripts/snapshot.py             -> tout (hockey.be + EHL)
-  python scripts/snapshot.py --ehl-only  -> seulement l'EHL (rapide, pendant les week-ends EHL)
+Lance automatiquement par GitHub Actions (.github/workflows/snapshot.yml). Python standard uniquement.
+Depuis le 25/11/2026 (nouveau site hockey.be) : page publique download-program-data (voir plus bas).
+Ajoute aussi l'Euro Hockey League (ehl.py), la FIH Pro League (fihpl.py) et la Hoofdklasse (nlhk.py).
+  python scripts/snapshot.py             -> lecture complete (hockey.be + ligues etrangeres)
+  python scripts/snapshot.py --ehl-only  -> seulement EHL, Pro League et Hoofdklasse (quelques secondes)
+  python scripts/snapshot.py --scores    -> chasseur de scores (parties, favoris, cloches, clubs et poules suivis)
+  python scripts/snapshot.py --archive   -> archive de la saison (data/archives)
+Nettoyage du 07/12/2026 : code de l'ancien site (wp-json/sportlink-api, anciens logos, reparation du 25/11) retire.
 """
 import datetime as dt
 import html
@@ -29,8 +30,6 @@ import ehl  # noqa: E402
 import fihpl  # noqa: E402
 import nlhk  # noqa: E402
 
-PAGE = "https://hockey.be/fr/competition/calendrier-resultats-et-classements/"
-API = "https://hockey.be/wp-json/sportlink-api/cached"
 SEASON_FROM = os.environ.get("SEASON_FROM", "2026-07-01")
 SEASON_TO = os.environ.get("SEASON_TO", "2027-06-30")
 OUT = os.environ.get("SNAPSHOT_OUT", "data/hockey-snapshot.json")
@@ -80,144 +79,9 @@ def team(h):
     return re.sub(r" (Outdoor|Indoor|Récréatif|Recreatif|Trimmers)$", "", t, flags=re.I).strip()
 
 
-LOGOS = {}  # nom du club (ex. "Old Club") -> code du logo hockey.be (logos/50x50/<code>.png)
-LOGO_RE = re.compile(r"logos/50x50/([0-9A-Fa-f]{32})\.png")
-
-
-def club_of(h):
-    m = re.search(r"<span[^>]*>(.*?)</span>", str(h or ""), re.S)
-    return strip(m.group(1)) if m else None
-
-
-def note_logos(r):
-    """Ligne hockey.be : [.., equipe A, logo A, .., logo B, equipe B] -> retient le logo de chaque club."""
-    if len(r) < 6:
-        return
-    for team_html, logo_html in ((r[3], r[4]), (r[-1], r[-2])):
-        c, m = club_of(team_html), LOGO_RE.search(str(logo_html or "").replace("\\/", "/"))
-        if c and m:
-            LOGOS[c] = m.group(1).upper()
-
-
-LOGO_URL = "https://hockey.be/wp-content/uploads/logos/50x50/{}.png"
-# Verification des images de logos : codes connus bons / introuvables (404), date de la derniere verification complete
-LOGO_CHECK = {"ok": [], "missing": [], "full": None}
-LOGO_FULL_DAYS = 7
-
-
-LOGO_ERRORS = []
-
-
-def logo_status(code):
-    """Image presente -> True, 404/410 -> False, autre erreur (reseau, refus...) -> None (on reessaiera)."""
-    for i in range(2):
-        try:
-            # GET (et pas HEAD : certains serveurs refusent HEAD) ; une image 50x50 pese quelques Ko
-            req = urllib.request.Request(LOGO_URL.format(code), headers={"User-Agent": UA, "Accept": "image/*,*/*"})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                return 200 <= r.status < 300 and len(r.read(65536)) > 0
-        except urllib.error.HTTPError as e:
-            if e.code in (404, 410):
-                return False
-            err = f"HTTP {e.code}"
-        except Exception as e:  # noqa
-            err = f"{type(e).__name__}: {e}"
-        time.sleep(2)
-    if len(LOGO_ERRORS) < 3:
-        LOGO_ERRORS.append(f"{code} -> {err}")
-    return None
-
-
-def check_logos():
-    """Verifie seulement les nouveaux codes ; tout revoir une fois par semaine."""
-    global LOGO_CHECK
-    now = dt.datetime.now(dt.timezone.utc)
-    codes = set(LOGOS.values())
-    ok, missing = set(LOGO_CHECK.get("ok") or []) & codes, set(LOGO_CHECK.get("missing") or []) & codes
-    full = LOGO_CHECK.get("full")
-    try:
-        due = not full or (now - dt.datetime.strptime(full, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)).days >= LOGO_FULL_DAYS
-    except ValueError:
-        due = True
-    todo = sorted(codes if due else codes - ok - missing)
-    errors = 0
-    if todo:
-        with ThreadPoolExecutor(WORKERS) as ex:
-            for code, st in zip(todo, ex.map(logo_status, todo)):
-                if st is None:
-                    errors += 1
-                    continue
-                ok.discard(code); missing.discard(code)
-                (ok if st else missing).add(code)
-    if due and errors > len(todo) // 4:
-        due = False  # trop d'erreurs : la verification complete sera refaite au prochain passage
-    LOGO_CHECK = {"ok": sorted(ok), "missing": sorted(missing),
-                  "full": now.strftime("%Y-%m-%dT%H:%M:%SZ") if due else full}
-    print(f"Logos : {len(todo)} verifie(s){' (verification complete)' if due else ''}, "
-          f"{len(missing)} introuvable(s), {errors} erreur(s)", file=sys.stderr)
-    for e in LOGO_ERRORS:
-        print(f"  exemple d'erreur logo : {e}", file=sys.stderr)
-
-
-def logos_missing():
-    miss = set(LOGO_CHECK.get("missing") or [])
-    return sorted(c for c, code in LOGOS.items() if code in miss)
-
-
 def iso(dmy):
     m = re.match(r"(\d{2})/(\d{2})/(\d{4})", dmy or "")
     return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else None
-
-
-def shift(d, days):
-    return (dt.date.fromisoformat(d) + dt.timedelta(days=days)).isoformat()
-
-
-HAD = {}  # poule -> endpoints qui avaient des donnees au snapshot precedent ({"program", "results", "standing"})
-
-
-def note_had(old):
-    if not old:
-        return
-    today = dt.date.today().isoformat()
-    opools = [p[0] for p in old.get("pools", [])]
-    for p in opools:
-        HAD[p] = set()
-    for m in old.get("matches", []):
-        pid = opools[m[0]]
-        HAD[pid].add("results" if m[5] is not None or (m[1] or "9999") < today else "program")
-    for pid in old.get("standings", {}):
-        if pid in HAD:
-            HAD[pid].add("standing")
-
-
-def api(pid, endpoint, variants=None):
-    """hockey.be garde parfois une reponse VIDE en cache pour une requete precise :
-    on essaie plusieurs variantes de dates avant d'accepter une liste vide."""
-    today = dt.date.today().isoformat()
-    if not variants:
-        if endpoint == "program":
-            variants = [(shift(today, -1), SEASON_TO), (today, SEASON_TO), (SEASON_FROM, SEASON_TO), (shift(today, -2), shift(SEASON_TO, 1))]
-        else:
-            variants = [(SEASON_FROM, SEASON_TO), (shift(SEASON_FROM, 1), SEASON_TO), (shift(SEASON_FROM, -1), SEASON_TO), (shift(SEASON_FROM, 2), shift(SEASON_TO, 1))]
-        # hockey.be garde parfois une reponse vide en cache : on n'insiste (4 essais) que si cette poule
-        # avait des donnees pour cet endpoint au passage precedent ; sinon 2 essais suffisent
-        if (pid in HAD or pid in POOL_SEEN) and endpoint not in HAD.get(pid, ()):
-            variants = variants[:2]
-    ok = False
-    for f, t in variants:
-        q = urllib.parse.urlencode({"lang": "fr", "dump": "", "clubid": "", "facilityid": "", "poolid": pid, "from": f, "to": t, "endpoint": endpoint})
-        try:
-            data = json.loads(get(f"{API}?{q}", tries=2, timeout=20)).get("data") or []
-            ok = True
-            if data:
-                return data
-        except Exception:
-            pass
-        time.sleep(0.3)
-    if ok:
-        return []
-    raise RuntimeError(f"hockey.be injoignable pour {pid}/{endpoint}")
 
 
 # ---------- Quelles poules lire a ce passage ? ----------
@@ -331,42 +195,6 @@ LATE_POOLS = set()
 
 def too_late():
     return time.time() - START > DEADLINE_MIN * 60
-
-
-def fresh_variants():
-    """Variantes de dates qui changent tous les quarts d'heure : hockey.be n'a pas encore de copie en cache
-    pour ces demandes, il repond donc avec des donnees fraiches (07/11 : copie de 15h gardee jusqu'au soir)."""
-    k = int(time.time() // 900) % 60
-    return [(SEASON_FROM, shift(SEASON_TO, 3 + k)), (shift(SEASON_FROM, 1), shift(SEASON_TO, 70 + k))]
-
-
-def last_scored(results):
-    out = ""
-    for r in results:
-        if re.search(r"\d+\s*-\s*\d+", strip(r[5] if len(r) > 5 else "")):
-            out = max(out, iso(r[0]) or "")
-    return out
-
-
-def stale_results(program, results):
-    """Vrai si un match du programme est termine depuis plus de 1h30 mais plus recent que le dernier score recu."""
-    now = dt.datetime.now(BXL)
-    last = last_scored(results)
-    for r in program:
-        d = iso(strip(r[0]).split(" | ")[0])
-        t = (r[1] or "")[:5]
-        if not d or not re.match(r"\d\d:\d\d$", t) or d <= last:
-            continue
-        try:
-            start = dt.datetime.fromisoformat(f"{d}T{t}").replace(tzinfo=BXL)
-        except ValueError:
-            continue
-        if start + dt.timedelta(minutes=90) < now and (now - start).days < 3:
-            return True
-    return False
-
-
-FRESH = {"n": 0, "ok": 0}
 
 
 # =====================================================================================================
@@ -671,51 +499,6 @@ def init_bonus(old):
     BONUS.update(json.loads(BONUS_24_11))
 
 
-def team_cat(t):
-    """« Old Club U19B-1 » -> « U19B » ; « Ixelles D-1 » -> « D »"""
-    m = re.match(r".* (\S+?)-\d+$", t or "")
-    return m.group(1) if m else (t or "").rsplit(" ", 1)[-1]
-
-
-REPAIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "repair-2026-11-25.json")
-
-
-def repair_bloated(old):
-    """Poule « gonflee » (matchs de toutes les categories, voir fetch_rows) : ses matchs sont retires du snapshot
-    precedent et remplaces par ceux de scripts/repair-2026-11-25.json (copie propre du 24/11) quand il existe.
-    Une vraie poule n'a qu'une ou deux categories d'equipes ; les poules gonflees en avaient des dizaines."""
-    pools, teams = old.get("pools") or [], old.get("teams") or []
-    cats = {}
-    for m in old.get("matches") or []:
-        pid = pools[m[0]][0]
-        if pid.isdigit():
-            cats.setdefault(pid, set()).update((team_cat(teams[m[3]]), team_cat(teams[m[4]])))
-    bad = {pid for pid, c in cats.items() if len(c) > 4}
-    if not bad:
-        return
-    keep = [m for m in old["matches"] if pools[m[0]][0] not in bad]
-    n_rep = 0
-    try:
-        rp = json.load(open(REPAIR, encoding="utf-8"))
-        pidx = {p[0]: i for i, p in enumerate(pools)}
-        tidx = {t: i for i, t in enumerate(teams)}
-        for pid, a, b, *rest in rp.get("matches") or []:
-            if pid in bad and pid in pidx:
-                for x in (a, b):
-                    if x not in tidx:
-                        tidx[x] = len(teams)
-                        teams.append(x)
-                keep.append([pidx[pid], rest[0], rest[1], tidx[a], tidx[b]] + rest[2:])
-                n_rep += 1
-    except (OSError, ValueError) as e:
-        print(f"Pas de fichier de reparation ({e})", file=sys.stderr)
-    removed = len(old["matches"]) - (len(keep) - n_rep)
-    old["matches"] = keep
-    for pid in bad:
-        (old.get("standings") or {}).pop(pid, None)
-    print(f"Reparation : {len(bad)} poule(s) gonflee(s), {removed} match(s) retire(s), {n_rep} repris de la copie du 24/11", file=sys.stderr)
-
-
 def compute_standings(rows, bonus=None):
     """rows = [(A, B, butsA, butsB)] -> classement [rang, equipe, J, G, P, N, BP, BC, Pts] (3 / 1 / 0 point).
     Attention : l'ordre des colonnes de hockey.be est J, G, P (perdus), N (nuls)."""
@@ -763,7 +546,7 @@ def fetch_pool(pid):
     """Nouveau site (25/11/2026) : fenetre courte (10 jours avant, 60 jours apres) pour une poule deja lue
     cette semaine, toute la saison sinon. Les matchs hors fenetre restent ceux du snapshot precedent."""
     if too_late() or time.time() - START > ROT_MIN * 60:
-        return pid, [], [], [], LATE
+        return pid, [], [], LATE
     try:
         today = dt.datetime.now(BXL).date()
         seen = POOL_SEEN.get(pid)
@@ -771,9 +554,9 @@ def fetch_pool(pid):
         d_from = max(SEASON_FROM, (today - dt.timedelta(days=10)).isoformat()) if short else SEASON_FROM
         d_to = min(SEASON_TO, (today + dt.timedelta(days=60)).isoformat()) if short else SEASON_TO
         program, results = fetch_rows(pid, d_from, d_to)
-        return pid, program, results, [], None
+        return pid, program, results, None
     except Exception as e:
-        return pid, [], [], [], str(e)
+        return pid, [], [], str(e)
 
 
 EHL_STATUS = {"ok": None, "info": ""}
@@ -921,15 +704,12 @@ def write(pools, teams, matches, standings, failed, generated=None, ehl_generate
         "ehlGenerated": ehl_generated or now,
         "ehlStatus": {"ok": EHL_STATUS["ok"], "info": EHL_STATUS["info"], "at": now},
         "season": [SEASON_FROM, SEASON_TO],
-        "format": "matches = [poule, date, heure, equipeA, equipeB, butsA, butsB, statut, terrain ou adresse] ; standings = [rang, equipe, J, G, P, N, BP, BC, Pts] (calcules par le robot depuis le 25/11/2026) ; logoUrls = {club ou equipe: adresse de l'image} ; logos = anciens codes (images supprimees par hockey.be)",
+        "format": "matches = [poule, date, heure, equipeA, equipeB, butsA, butsB, statut, terrain ou adresse] ; standings = [rang, equipe, J, G, P, N, BP, BC, Pts] (calcules par le robot depuis le 25/11/2026) ; logoUrls = {club ou equipe: adresse de l'image}",
         "pools": out_pools,
         "teams": [teams[i] for i in used_t],
         "matches": out_matches,
         "standings": {p[0]: standings[p[0]] for p in out_pools if p[0] in standings},
         "failed": failed,
-        "logos": dict(sorted(LOGOS.items())),
-        "logosMissing": logos_missing(),
-        "logoCheck": LOGO_CHECK,
         "poolSeen": dict(sorted(POOL_SEEN.items())),
         "logoUrls": dict(sorted({**CLUB_LOGOS, **FLAGS}.items())),
         "standingBonus": BONUS,
@@ -952,12 +732,9 @@ def write(pools, teams, matches, standings, failed, generated=None, ehl_generate
 def main_ehl_only():
     """Remplace seulement la partie EHL du snapshot existant (quelques secondes)."""
     old = json.load(open(OUT, encoding="utf-8"))
-    LOGOS.update(old.get("logos") or {})
     load_club_logos(old)
     init_bonus(old)
     POOL_LEVEL.update(old.get("poolLevels") or {})
-    global LOGO_CHECK
-    LOGO_CHECK = old.get("logoCheck") or LOGO_CHECK
     global POOL_SEEN
     POOL_SEEN = dict(old.get("poolSeen") or {})
     teams = list(old["teams"])
@@ -1028,9 +805,9 @@ def main_scores():
         try:
             today = now.date()
             _, res = fetch_rows(pid, (today - dt.timedelta(days=1)).isoformat(), today.isoformat())
-            return pid, res, [], None
+            return pid, res, None
         except Exception as e:
-            return pid, [], [], str(e)
+            return pid, [], str(e)
 
     for p in pools:
         if p[0].isdigit():
@@ -1048,7 +825,7 @@ def main_scores():
         print(f"Chasseur de scores, lecture groupee : {BULK['req']} demande(s) ({BULK['err']} en echec), "
               f"{BULK['ok']} matchs ranges, {BULK['unknown']} hors poules chassees, {BULK['ambiguous']} ambigus", file=sys.stderr)
         if BULK["err"] == 0:
-            found = [(pid, bulk.get(pid, ([], []))[1], [], None) for pid in todo]
+            found = [(pid, bulk.get(pid, ([], []))[1], None) for pid in todo]
             todo = []
 
     rows = {}
@@ -1057,7 +834,7 @@ def main_scores():
     pidx = {p[0]: i for i, p in enumerate(pools)}
     got = 0
     with ThreadPoolExecutor(min(WORKERS, 6)) as ex:
-        for pid, results, standing, err in found + list(ex.map(read, todo)):
+        for pid, results, err in found + list(ex.map(read, todo)):
             if err:
                 print(f"  poule en echec : {err}", file=sys.stderr)
                 continue
@@ -1168,11 +945,7 @@ def main():
             previous = old.get("pools")
         except Exception:
             pass
-    global LOGO_CHECK
     if old:
-        LOGOS.update(old.get("logos") or {})
-        LOGO_CHECK = old.get("logoCheck") or LOGO_CHECK
-        repair_bloated(old)
         init_bonus(old)
     POOL_LEVEL.update((old or {}).get("poolLevels") or {})
     load_club_logos(old)
@@ -1190,7 +963,6 @@ def main():
         print("Lecture groupee en echec : retour a la lecture poule par poule", file=sys.stderr)
         first, kept, cnt = plan_pools(pools, old)
         one = [p[0] for p in first]
-    note_had(old)
     print(f"{len(pools)} poules connues, {len(one)} a lire une par une : " +
           ", ".join(f"{k} {v}" for k, v in cnt.items() if v), file=sys.stderr)
     to_read = list(dict.fromkeys(list(bulk) + one))
@@ -1198,10 +970,10 @@ def main():
 
     def reads():
         for pid, (program, results) in bulk.items():
-            yield pid, program, results, [], None, False
+            yield pid, program, results, None, False
         with ThreadPoolExecutor(WORKERS) as ex:
-            for pid, program, results, standing, err in ex.map(fetch_pool, one):
-                yield pid, program, results, standing, err, True
+            for pid, program, results, err in ex.map(fetch_pool, one):
+                yield pid, program, results, err, True
 
     teams, tidx = [], {}
 
@@ -1212,60 +984,53 @@ def main():
         return tidx[name]
 
     matches, standings, failed = {}, {}, []
-    if True:
-        for n, (pid, program, results, standing, err, single) in enumerate(reads(), 1):
-            if err:
-                if err == LATE and bulk:
-                    LATE_POOLS.add(pid)
-                    continue  # 06/12/2026 : poule simplement reportee (lecture groupee faite), pas une panne
-                if pid not in bulk:
-                    failed.append(pid)
-                if err == LATE:
-                    LATE_POOLS.add(pid)
+    for n, (pid, program, results, err, single) in enumerate(reads(), 1):
+        if err:
+            if err == LATE and bulk:
+                LATE_POOLS.add(pid)
+                continue  # 06/12/2026 : poule simplement reportee (lecture groupee faite), pas une panne
+            if pid not in bulk:
+                failed.append(pid)
+            if err == LATE:
+                LATE_POOLS.add(pid)
+            continue
+        elif single:
+            POOL_SEEN[pid] = today_s
+        pi = next(i for i, p in enumerate(pools) if p[0] == pid)
+        for r in program:
+            dv = strip(r[0]).split(" | ")
+            a, b = team(r[3]), team(r[-1])
+            key = (pid, a, b)
+            matches[key] = [pi, iso(dv[0]), (r[1] or "")[:5], t_id(a), t_id(b), None, None, None, dv[1] if len(dv) > 1 else None]
+        seen = {}
+        for r in results:
+            a, b = team(r[3]), team(r[-1])
+            sc = strip(r[5] if len(r) > 5 else "")
+            m = re.search(r"(\d+)\s*-\s*(\d+)", sc)
+            status = (re.sub(r"(\d+)\s*-\s*(\d+)", "", sc).strip() or None) if m else (sc or None)
+            key = (pid, a, b)
+            # match annule puis rejoue : hockey.be donne deux lignes pour le meme match.
+            # On garde celle qui a un score, sinon celle a la date la plus recente.
+            d = iso(r[0]) or ""
+            # ligne annulee sans score alors que le calendrier donne deja la nouvelle date (match a rejouer)
+            if not m and key not in seen and key in matches and (matches[key][1] or "") > d:
                 continue
-            elif single:
-                POOL_SEEN[pid] = today_s
-            pi = next(i for i, p in enumerate(pools) if p[0] == pid)
-            for r in program:
-                note_logos(r)
-                dv = strip(r[0]).split(" | ")
-                a, b = team(r[3]), team(r[-1])
-                key = (pid, a, b)
-                matches[key] = [pi, iso(dv[0]), (r[1] or "")[:5], t_id(a), t_id(b), None, None, None, dv[1] if len(dv) > 1 else None]
-            seen = {}
-            for r in results:
-                note_logos(r)
-                a, b = team(r[3]), team(r[-1])
-                sc = strip(r[5] if len(r) > 5 else "")
-                m = re.search(r"(\d+)\s*-\s*(\d+)", sc)
-                status = (re.sub(r"(\d+)\s*-\s*(\d+)", "", sc).strip() or None) if m else (sc or None)
-                key = (pid, a, b)
-                # match annule puis rejoue : hockey.be donne deux lignes pour le meme match.
-                # On garde celle qui a un score, sinon celle a la date la plus recente.
-                d = iso(r[0]) or ""
-                # ligne annulee sans score alors que le calendrier donne deja la nouvelle date (match a rejouer)
-                if not m and key not in seen and key in matches and (matches[key][1] or "") > d:
+            if key in seen:
+                had_score, had_date = seen[key]
+                if (had_score and not m) or (bool(m) == had_score and d <= had_date):
                     continue
-                if key in seen:
-                    had_score, had_date = seen[key]
-                    if (had_score and not m) or (bool(m) == had_score and d <= had_date):
-                        continue
-                seen[key] = (bool(m), d)
-                venue = matches[key][8] if key in matches else None
-                matches[key] = [pi, iso(r[0]), (r[1] or "")[:5], t_id(a), t_id(b),
-                                int(m.group(1)) if m else None, int(m.group(2)) if m else None, status, venue]
-            if standing:
-                standings[pid] = [[s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8]] for s in standing]
-            if single and n % 50 == 0:
-                print(f"  {n}/{len(to_read)}", file=sys.stderr)
+            seen[key] = (bool(m), d)
+            venue = matches[key][8] if key in matches else None
+            matches[key] = [pi, iso(r[0]), (r[1] or "")[:5], t_id(a), t_id(b),
+                            int(m.group(1)) if m else None, int(m.group(2)) if m else None, status, venue]
+        if single and n % 50 == 0:
+            print(f"  {n}/{len(to_read)}", file=sys.stderr)
 
     # Une poule en echec, ou pas lue a ce passage, garde ses donnees du snapshot precedent
     # poules reportees (temps des lectures une par une ecoule) : anciennes donnees, sauf celles lues par la lecture groupee
     reuse = set(failed) | kept_ids | {p for p in LATE_POOLS if p not in bulk}
     if failed:
         print(f"{len(failed)} poule(s) en echec, reprise des anciennes donnees", file=sys.stderr)
-    if FRESH["n"]:
-        print(f"Resultats en retard chez hockey.be : {FRESH['n']} poule(s) redemandee(s), {FRESH['ok']} avec des scores plus recents", file=sys.stderr)
     print(f"Demandes a hockey.be : {REQ['n']}, essais rates puis refaits : {REQ['fail'] - REQ['lost']}, "
           f"abandonnees : {REQ['lost']}, refus 429 (trop de demandes) : {REQ.get('429', 0)}, duree {int(time.time() - START)} s", file=sys.stderr)
     for e in REQ["examples"]:
