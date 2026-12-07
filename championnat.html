@@ -2561,7 +2561,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.23 · 07/12/2026";
+var APP_VERSION = "3.24 · 07/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -5530,7 +5530,11 @@ var PM_PRIOR_IN = {mu:5.9, beta:1.6, home:1.05, k:4};
    Avant : 5,9 partout (U19 garçons 2025-26), trop haut pour les autres catégories. beta 1,25 -> 1,6 : les gros écarts
    (38 % des matchs à 5 buts ou plus) étaient trop peu attendus ; réglage à mi-chemin (2,0 optimal sur ce seul week-end), à revérifier. */
 var PM_MU_IN = {"U19 Boys":5.8, "U19 Girls":5.1, "U16 Boys":5.45, "U16 Girls":4.7, "U14 Boys":4.85, "U14 Girls":4.4,
-  "U12 Boys":3.85, "U12 Girls":2.75, "U11 Boys":3.5, "U11 Girls":2.65, "U10 Boys":3.3, "U10 Girls":2.8};
+  "U12 Boys":3.85, "U12 Girls":2.75, "U11 Boys":3.5, "U11 Girls":2.65, "U10 Boys":3.3, "U10 Girls":2.8,
+  /* V3.24 (07/12/2026) : adultes, mesurés sur les 2 premiers week-ends indoor (avant : 5,9 comme les U19 garçons, soit 11,8 buts
+     prévus en Women Indoor pour 6,8 réels). Moins de 10 matchs mesurés : valeur rapprochée de la moyenne dames ou messieurs. */
+  "Women":3.5, "Ladies":3.6, "Open League Women":3.65, "Fun League Women":3.4, "Dames":4.2,
+  "Men":5.45, "Heren":6.65, "Open League Men":6.0, "Fun League Men":6.05};
 function pmMuIn(pid){ var c = (poolName(pid) || "").split(" - ")[0].replace(/ Indoor\b.*$/, "").trim(); return PM_MU_IN[c] || PM_PRIOR_IN.mu; }
 function pmPoissonL(lh, la){
   var fact = [1]; for(var k = 1; k <= 40; k++) fact[k] = fact[k - 1] * k;
@@ -5548,8 +5552,9 @@ function pmPrior(m, played){
   if(!a || !b || a.L.key !== b.L.key) return null;
   var c = PM_PRIOR_IN, mu = pmMuIn(m.pool);
   if(played.length >= 6){ var g = 0; played.forEach(function(x){ g += x.scoreA + x.scoreB; }); mu = g / played.length / 2; }   /* buts de la poule des qu'il y a assez de matchs */
-  var e = Math.exp(c.beta * (a.idx - b.idx) / 200);
-  return {lh:mu * c.home * e, la:mu / c.home / e, ia:a.idx, ib:b.idx};
+  /* V3.24 : le total attendu reste 2 x mu même quand l'écart de niveau est grand (avant, il gonflait un peu) */
+  var x = c.home * Math.exp(c.beta * (a.idx - b.idx) / 200), k = 2 / (x + 1 / x);
+  return {lh:mu * x * k, la:mu / x * k, ia:a.idx, ib:b.idx};
 }
 function pmBlend(m, played, A, B){
   var data = pmPoisson(m, played, A, B), prior = pmPrior(m, played);
