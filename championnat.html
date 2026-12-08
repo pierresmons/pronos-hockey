@@ -1563,6 +1563,8 @@ function poolName(id){
 }
 function isIsolatedPool(n){ return / - [^-]+ [A-Z0-9]+-\d+ - .+ [A-Z0-9]+-\d+$/.test(n); }
 function shortPool(n){
+  /* V3.25 (08/12/2026, Piet) : hockey.be range la Nat. 2 et la Nat. 3 indoor sous « Heren » / « Dames » ; c'est la meme competition que Men / Women */
+  n = String(n || "").replace(/^Heren Indoor\b/, "Men Indoor").replace(/^Dames Indoor\b/, "Women Indoor");
   if(/ Indoor Week/.test(n)) return n.replace(/^Heren /, "Men ").replace(/^Dames /, "Women ").replace(/ Indoor Week/, " Indoor");
   return n.replace(/ (Outdoor|Recreatief|Trimmers) Week/,'').replace('Trimmers Trimmers','Trimmers').replace("Top Hockey Men's League - Carlsberg Men's Hockey League", "Top League Hommes").replace("Top Hockey Women's League - Belfius Women's Hockey League", "Top League Dames");
 }
@@ -2447,7 +2449,8 @@ function extCategories(){
   ALL_POOLS.forEach(function(p){ if(p[2] > 0 && !isIsolatedPool(p[1]) && surfOk(p[0])){ var g = poolGroup(p[1]); if(cats.indexOf(g) === -1) cats.push(g); } });
   return sortCats(cats);
 }
-function extPoolsOf(cat){ return ALL_POOLS.filter(function(p){ return p[2] > 0 && !isIsolatedPool(p[1]) && poolGroup(p[1]) === cat; }); }
+/* V3.25 : divisions dans l'ordre (Honour, Nat. 1, 2, 3..., puis Reg.), comme la semaine de la categorie (levelRank) */
+function extPoolsOf(cat){ return ALL_POOLS.filter(function(p){ return p[2] > 0 && !isIsolatedPool(p[1]) && poolGroup(p[1]) === cat; }).sort(function(a, b){ return levelRank(a[1]) - levelRank(b[1]) || shortPool(a[1]).localeCompare(shortPool(b[1])); }); }
 function mergedExt(){
   /* les poules suivies par la partie viennent des donnees en direct de la partie */
   var mine = {}; state.pools.forEach(function(p){ mine[p] = 1; });
@@ -2561,7 +2564,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.24 · 07/12/2026";
+var APP_VERSION = "3.25 · 08/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -5533,9 +5536,13 @@ var PM_MU_IN = {"U19 Boys":5.8, "U19 Girls":5.1, "U16 Boys":5.45, "U16 Girls":4.
   "U12 Boys":3.85, "U12 Girls":2.75, "U11 Boys":3.5, "U11 Girls":2.65, "U10 Boys":3.3, "U10 Girls":2.8,
   /* V3.24 (07/12/2026) : adultes, mesurés sur les 2 premiers week-ends indoor (avant : 5,9 comme les U19 garçons, soit 11,8 buts
      prévus en Women Indoor pour 6,8 réels). Moins de 10 matchs mesurés : valeur rapprochée de la moyenne dames ou messieurs. */
-  "Women":3.5, "Ladies":3.6, "Open League Women":3.65, "Fun League Women":3.4, "Dames":4.2,
-  "Men":5.45, "Heren":6.65, "Open League Men":6.0, "Fun League Men":6.05};
-function pmMuIn(pid){ var c = (poolName(pid) || "").split(" - ")[0].replace(/ Indoor\b.*$/, "").trim(); return PM_MU_IN[c] || PM_PRIOR_IN.mu; }
+  "Women":3.5, "Women Nat. 2":4.2, "Ladies":3.6, "Open League Women":3.65, "Fun League Women":3.4,
+  "Men":5.45, "Men Nat. 2":6.65, "Men Nat. 3":6.65, "Open League Men":6.0, "Fun League Men":6.05};
+function pmMuIn(pid){
+  /* par categorie, et par division quand elle marque nettement plus (Nat. 2 et 3 adultes, ex-« Heren » / « Dames ») */
+  var parts = (poolName(pid) || "").split(" - "), c = parts[0].replace(/ Indoor\b.*$/, "").trim(), lv = (parts[1] || "").trim();
+  return PM_MU_IN[c + " " + lv] || PM_MU_IN[c] || PM_PRIOR_IN.mu;
+}
 function pmPoissonL(lh, la){
   var fact = [1]; for(var k = 1; k <= 40; k++) fact[k] = fact[k - 1] * k;
   var pois = function(l, k){ return Math.exp(-l) * Math.pow(l, k) / fact[k]; };
