@@ -44,6 +44,8 @@ import os
 import re
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
@@ -67,8 +69,19 @@ def fb(path, method="GET", value=None, query=""):
     url = f"{FIREBASE_URL}/{'/'.join(urllib.parse.quote(p, safe='') for p in path.split('/'))}.json" + ("?" + q if q else "")
     data = None if value is None else json.dumps(value).encode("utf-8")
     req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.loads(r.read().decode("utf-8") or "null")
+    # 10/12/2026 : coupure passagere de la connexion a Firebase (SSL UNEXPECTED_EOF) -> passage en echec.
+    # On reessaie 3 fois (2 s, puis 5 s) sur une erreur reseau ; une vraie reponse d'erreur (HTTP 4xx/5xx) n'est pas reessayee.
+    for i, wait in enumerate((2, 5, None)):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read().decode("utf-8") or "null")
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            if wait is None:
+                raise
+            print(f"  Firebase injoignable ({type(e).__name__}), nouvel essai dans {wait} s")
+            time.sleep(wait)
 
 
 def match_key(pid, a, b, leg):
