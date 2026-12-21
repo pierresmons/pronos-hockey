@@ -1355,6 +1355,7 @@ img.club-ologo{width:18px;height:18px;object-fit:contain;margin:0;border-radius:
 .pm-row{display:grid;grid-template-columns:1fr 90px 1fr;align-items:center;text-align:center;font-size:13px;padding:6px 0;border-top:1px solid var(--line);}
 .pm-row > span{font-size:9.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--ice-dim);}
 .pm-row .form-row{justify-content:center;display:inline-flex;margin:0;}
+.pm-rec small{display:block;font-size:10.5px;color:var(--ice-dim);margin-top:1px;}
 .pm-best{color:var(--gold);font-weight:700;}
 .pm-h2h{font-size:12px;color:var(--ice-faint);text-align:center;padding:6px 0;border-top:1px solid var(--line);}
 .pm-title{font-weight:700;font-size:13px;margin-top:8px;}.pm-title small{font-weight:400;color:var(--ice-faint);font-size:11px;}
@@ -2564,7 +2565,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.26 · 09/12/2026";
+var APP_VERSION = "3.27 · 21/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -4586,7 +4587,8 @@ function renderPrematch(m, pr){
   var nf = function(x){ return x.toFixed(1).replace(".", ","); };
   var pos = function(s){ return s ? s.rank + (s.rank === 1 ? "er" : "e") + ' &middot; ' + s.pts + ' pts' : '&ndash;'; };
   var chips = function(s){ return s.form.length ? s.form.map(function(f){ return '<span class="form-chip form-' + f.r + '" title="' + escapeHtml(formatDate(f.m.date) + ' ' + f.gf + '-' + f.ga) + '">' + f.r + '</span>'; }).join("") : '<span class="points-sub">&ndash;</span>'; };
-  var rec = function(o){ return o.V + 'V ' + o.N + 'N ' + o.D + 'D'; };
+  /* V3.27 (21/12/2026, Piet) : bilan écrit en clair, avec « à domicile » / « à l'extérieur » sous chaque équipe */
+  var rec = function(o, where){ return '<span class="pm-rec">' + o.V + ' V &middot; ' + o.N + ' N &middot; ' + o.D + ' D<small>' + where + '</small></span>'; };
   var row = function(a, lab, b, best){ return '<div class="pm-row"><div' + (best === 1 ? ' class="pm-best"' : '') + '>' + a + '</div><span>' + lab + '</span><div' + (best === 2 ? ' class="pm-best"' : '') + '>' + b + '</div></div>'; };
   var html = '<div class="pm"><div class="info-sub">Avant-match</div>';
   html += '<div class="pm-head"><div><b>' + escapeHtml(m.teamA) + '</b><small>' + pos(sa) + '</small></div><span>' + (n ? 'sur ' + n : '') + '</span><div><b>' + escapeHtml(m.teamB) + '</b><small>' + pos(sb) + '</small></div></div>';
@@ -4596,7 +4598,7 @@ function renderPrematch(m, pr){
   var ga1 = A.j ? A.gf / A.j : 0, gb1 = B.j ? B.gf / B.j : 0, ga2 = A.j ? A.ga / A.j : 0, gb2 = B.j ? B.ga / B.j : 0;
   html += row(A.j ? nf(ga1) : '&ndash;', 'Buts marqués / match', B.j ? nf(gb1) : '&ndash;', A.j && B.j ? (ga1 > gb1 ? 1 : (gb1 > ga1 ? 2 : 0)) : 0);
   html += row(A.j ? nf(ga2) : '&ndash;', 'Encaissés / match', B.j ? nf(gb2) : '&ndash;', A.j && B.j ? (ga2 < gb2 ? 1 : (gb2 < ga2 ? 2 : 0)) : 0);
-  html += row(rec(A.home), 'À domicile / à l\'extérieur', rec(B.away));
+  html += row(rec(A.home, 'à domicile'), 'Bilan', rec(B.away, 'à l\'extérieur'));
   var h2h = played.filter(function(x){ return (x.teamA === m.teamA && x.teamB === m.teamB) || (x.teamA === m.teamB && x.teamB === m.teamA); });
   html += '<div class="pm-h2h">' + (h2h.length ? 'Confrontation' + (h2h.length > 1 ? 's' : '') + ' cette saison : ' + h2h.map(function(x){ return formatDate(x.date) + ' ' + escapeHtml(x.teamA) + ' ' + x.scoreA + '-' + x.scoreB + ' ' + escapeHtml(x.teamB); }).join(" &middot; ") : 'Pas encore de confrontation cette saison') + '</div>';
   var P = PB, mine = pr && pr.a !== undefined;
@@ -5484,7 +5486,7 @@ function renderTeamCompare(t){
   var ppmA = (3 * A.V + A.N) / A.j, ppmB = (3 * B.V + B.N) / B.j;
   var pc = function(x){ return x.j ? Math.round(100 * x.V / x.j) : null; };
   html += row(nf(ppmA, 2), 'Points / match', nf(ppmB, 2), cmpv(+ppmA.toFixed(2), +ppmB.toFixed(2)));
-  html += row(A.V + 'V ' + A.N + 'N ' + A.D + 'D', 'Bilan', B.V + 'V ' + B.N + 'N ' + B.D + 'D');
+  html += row(A.V + ' V &middot; ' + A.N + ' N &middot; ' + A.D + ' D', 'Bilan', B.V + ' V &middot; ' + B.N + ' N &middot; ' + B.D + ' D');
   html += row(nf(A.gf / A.j), 'Buts marqués / match', nf(B.gf / B.j), cmpv(+(A.gf / A.j).toFixed(1), +(B.gf / B.j).toFixed(1)));
   html += row(nf(A.ga / A.j), 'Encaissés / match', nf(B.ga / B.j), cmpv(+(A.ga / A.j).toFixed(1), +(B.ga / B.j).toFixed(1), true));
   var ph = function(x){ var p = pc(x); return p === null ? '&ndash;' : p + ' %'; };
