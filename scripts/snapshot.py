@@ -5,7 +5,8 @@ et les range dans un seul fichier compact data/hockey-snapshot.json, lu par l'ap
 
 Lance automatiquement par GitHub Actions (.github/workflows/snapshot.yml). Python standard uniquement.
 Depuis le 25/11/2026 (nouveau site hockey.be) : page publique download-program-data (voir plus bas).
-Ajoute aussi l'Euro Hockey League (ehl.py), la FIH Pro League (fihpl.py) et la Hoofdklasse (nlhk.py).
+Ajoute aussi l'Euro Hockey League (ehl.py), la FIH Pro League (fihpl.py), la Hoofdklasse (nlhk.py)
+et la Hockey India League (hil.py, 21/12/2026).
   python scripts/snapshot.py             -> lecture complete (hockey.be + ligues etrangeres)
   python scripts/snapshot.py --ehl-only  -> seulement EHL, Pro League et Hoofdklasse (quelques secondes)
   python scripts/snapshot.py --scores    -> chasseur de scores (parties, favoris, cloches, clubs et poules suivis)
@@ -28,6 +29,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ehl  # noqa: E402
 import fihpl  # noqa: E402
+import hil  # noqa: E402
 import nlhk  # noqa: E402
 
 SEASON_FROM = os.environ.get("SEASON_FROM", "2026-07-01")
@@ -603,10 +605,11 @@ def add_ehl(pools, matches, standings, t_id, old):
 
 FIHPL_STATUS = {"ok": None, "info": ""}
 FLAGS = {}  # equipe Pro League -> url du drapeau (fih.hockey)
-QUICK = ("ehl-", "fihpl-", "nlhk-")  # poules relues en mode rapide (--ehl-only), hors hockey.be
+QUICK = ("ehl-", "fihpl-", "nlhk-", "hil-")  # poules relues en mode rapide (--ehl-only), hors hockey.be
 
 
 NLHK_STATUS = {"ok": None, "info": ""}
+HIL_STATUS = {"ok": None, "info": ""}
 
 
 def add_league(prefix, collect, status, label, pools, matches, standings, t_id, old):
@@ -651,6 +654,10 @@ def add_league(prefix, collect, status, label, pools, matches, standings, t_id, 
 
 def add_fihpl(pools, matches, standings, t_id, old):
     return add_league("fihpl-", fihpl.collect, FIHPL_STATUS, "Pro League", pools, matches, standings, t_id, old)
+
+
+def add_hil(pools, matches, standings, t_id, old):
+    return add_league("hil-", hil.collect, HIL_STATUS, "Hockey India League", pools, matches, standings, t_id, old)
 
 
 UA_BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
@@ -716,6 +723,7 @@ def write(pools, teams, matches, standings, failed, generated=None, ehl_generate
         "poolLevels": dict(sorted(POOL_LEVEL.items())),
         "fihplStatus": {"ok": FIHPL_STATUS["ok"], "info": FIHPL_STATUS["info"], "at": now},
         "nlhkStatus": {"ok": NLHK_STATUS["ok"], "info": NLHK_STATUS["info"], "at": now},
+        "hilStatus": {"ok": HIL_STATUS["ok"], "info": HIL_STATUS["info"], "at": now},
     }
     if len(out_matches) < 100:
         raise SystemExit(f"Seulement {len(out_matches)} matchs : hockey.be semble indisponible, snapshot non ecrit")
@@ -725,7 +733,8 @@ def write(pools, teams, matches, standings, failed, generated=None, ehl_generate
     n_ehl = sum(1 for p in out_pools if p[0].startswith("ehl-"))
     n_pl = sum(1 for p in out_pools if p[0].startswith("fihpl-"))
     n_nl = sum(1 for p in out_pools if p[0].startswith("nlhk-"))
-    print(f"OK : {len(out_pools)} poules (dont {n_ehl} EHL, {n_pl} Pro League, {n_nl} Hoofdklasse), {len(out_matches)} matchs, {len(snap['teams'])} equipes, "
+    n_hil = sum(1 for p in out_pools if p[0].startswith("hil-"))
+    print(f"OK : {len(out_pools)} poules (dont {n_ehl} EHL, {n_pl} Pro League, {n_nl} Hoofdklasse, {n_hil} HIL), {len(out_matches)} matchs, {len(snap['teams'])} equipes, "
           f"{len(failed)} echec(s), {os.path.getsize(OUT) // 1024} Ko", file=sys.stderr)
 
 
@@ -762,6 +771,8 @@ def main_ehl_only():
     pl_ok = add_fihpl(pools, matches, standings, t_id, old)
     if not add_nlhk(pools, matches, standings, t_id, old):
         print("Hoofdklasse indisponible : anciennes donnees gardees, nouvel essai au prochain reveil", file=sys.stderr)
+    if not add_hil(pools, matches, standings, t_id, old):
+        print("Hockey India League indisponible : anciennes donnees gardees, nouvel essai au prochain reveil", file=sys.stderr)
     if not ehl_ok:
         # ehlGenerated ne bouge pas -> l'app sait que les scores EHL ne sont pas frais ; nouvel essai au prochain reveil
         print("EHL indisponible : anciennes donnees EHL gardees, nouvel essai au prochain reveil", file=sys.stderr)
@@ -1085,6 +1096,7 @@ def main():
     add_ehl(pools, matches, standings, t_id, old)
     add_fihpl(pools, matches, standings, t_id, old)
     add_nlhk(pools, matches, standings, t_id, old)
+    add_hil(pools, matches, standings, t_id, old)
     n_late = len(LATE_POOLS)
     if n_late:
         print(f"Temps ecoule : {n_late} poule(s) pas relues une par une, reportees au prochain passage (anciennes donnees gardees)", file=sys.stderr)
