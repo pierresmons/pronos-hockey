@@ -1556,7 +1556,8 @@ function poolName(id){
   var p = ALL_POOLS.find(function(x){ return x[0] === id; });
   if(!p && /^fihpl-/.test(id)) return "Pro League " + (/-w$/.test(id) ? "Women" : "Men");
   if(!p && /^nlhk-/.test(id)) return "Hoofdklasse " + (/-w$/.test(id) ? "Women" : "Men");
-  if(!p && /^(ehl|fihpl|nlhk)-/.test(id)){
+  if(!p && /^hil-/.test(id)) return "Hockey India League " + (/-w$/.test(id) ? "Women" : "Men");
+  if(!p && /^(ehl|fihpl|nlhk|hil)-/.test(id)){
     var k = id.split("-");
     return "EHL " + (k[1] === "w" ? "Women" : "Men") + " - " + (k[2] || "").toUpperCase() + (k[3] ? " - Pool " + k[3].toUpperCase() : "");
   }
@@ -1596,6 +1597,7 @@ function catInfo(c){
   if((m = /^U(\d+)\s*(.*)$/.exec(c))) return {g:1, k:pad(100 - +m[1]) + (/Girls/.test(m[2]) ? "1" : "0")};
   if(/^Pro League/.test(c)) return {g:2, k:"!!" + sex};
   if(/^Hoofdklasse/.test(c)) return {g:2, k:"!#" + sex};
+  if(/^Hockey India League/.test(c)) return {g:2, k:"!$" + sex};   /* V3.28 (21/12/2026, demande de Piet) */
   if(/^EHL/.test(c)) return {g:2, k:"!" + sex};
   if(/Cup/.test(c)){
     var rounds = ["1st round", "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "final"];
@@ -1670,13 +1672,13 @@ async function syncRoomMatches(){
   state.syncing = true; render();
   var changes = 0, failed = [];
   try{
-    if(state.pools.some(function(p){ return /^(ehl|fihpl|nlhk)-/.test(p); })){
+    if(state.pools.some(function(p){ return /^(ehl|fihpl|nlhk|hil)-/.test(p); })){
       await loadSnapshot(true);
       if(SNAP.state !== "ok") failed.push("Euro Hockey League");
     }
     for(var i = 0; i < state.pools.length; i++){
       var pid = state.pools[i];
-      if(/^(ehl|fihpl|nlhk)-/.test(pid)){
+      if(/^(ehl|fihpl|nlhk|hil)-/.test(pid)){
         if(SNAP.state !== "ok") continue;
         EXT.matches.forEach(function(m){
           if(m.pool !== pid) return;
@@ -2338,7 +2340,7 @@ async function loadSnapshotNow(){
       pools.forEach(function(p, i){
         var ex = ALL_POOLS.find(function(x){ return x[0] === p[0]; });
         if(!ex) ALL_POOLS.push([p[0], p[1], cnt[i] || 1]);
-        else { if(/^(ehl|fihpl|nlhk)-/.test(p[0])) ex[1] = p[1]; if(cnt[i]) ex[2] = Math.max(ex[2] || 0, cnt[i]); }
+        else { if(/^(ehl|fihpl|nlhk|hil)-/.test(p[0])) ex[1] = p[1]; if(cnt[i]) ex[2] = Math.max(ex[2] || 0, cnt[i]); }
       });
       var byId = {};
       EXT.matches = [];
@@ -2565,7 +2567,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.27 · 21/12/2026";
+var APP_VERSION = "3.28 · 21/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -3301,7 +3303,7 @@ function openTeam(t){
 function openPool(pid){
   pushNav(); state.tab = "matchs"; state.mview = {type:"pool", id:pid}; state.poolAll = false;
   render(); window.scrollTo(0, 0);
-  if(state.pools.indexOf(pid) === -1 && !/^(ehl|fihpl|nlhk)-/.test(pid) && !(EXT.live && EXT.live[pid])) loadExtPools([pid], true).then(render);
+  if(state.pools.indexOf(pid) === -1 && !/^(ehl|fihpl|nlhk|hil)-/.test(pid) && !(EXT.live && EXT.live[pid])) loadExtPools([pid], true).then(render);
 }
 
 /* ===================== v2 : choix des poules (creation de partie, reglages) ===================== */
@@ -3740,7 +3742,7 @@ function poolClass(pid){
   var name = poolName(pid) || "", parts = name.split(" - "), comp = parts[0].replace(/ (Outdoor|Indoor)( Week)?/gi, "").replace(/ Week$/i, "").trim(), lvl = (parts[1] || "").trim();
   var c = {youth:false, age:99, sex:"x", comp:"autres", lvl:null};
   var my = /^U(\d+) (Boys|Girls|Mixed)?/i.exec(comp);
-  if(/^(ehl|fihpl|nlhk)-/.test(pid)){ c.comp = "europe"; c.lvl = "nat"; }
+  if(/^(ehl|fihpl|nlhk|hil)-/.test(pid)){ c.comp = "europe"; c.lvl = "nat"; }
   else if(my){ c.youth = true; c.age = +my[1]; c.comp = null; c.sex = /Girls/i.test(comp) ? "f" : (/Boys/i.test(comp) ? "m" : "x");
     c.lvl = /^Nat/i.test(lvl) ? "nat" : (/^Reg/i.test(lvl) ? "reg" : null); }
   else if(/^R2C|Recreatie|Trimmers/i.test(comp)){ c.comp = "recre"; if(/10-14|U18/i.test(comp)){ c.youth = true; c.age = /U18/i.test(comp) ? 18 : 14; } }
@@ -4511,8 +4513,8 @@ async function apiGetPool(pid){
 /* Avant : l'EHL, la Pro League et la Hoofdklasse etaient toutes annoncees « EHL », et l'alerte sortait pour
    n'importe quel match (05/11 : Hoofdklasse de 20h30 qui ne concernait personne). Maintenant : le bon nom
    de competition, et seulement pour un match d'une poule de la partie ou d'une equipe favorite. */
-var COMP_LABEL = {ehl:"EHL", fihpl:"Pro League", nlhk:"Hoofdklasse"};
-function compOfPid(pid){ var m = /^(ehl|fihpl|nlhk)-/.exec(pid || ""); return m ? m[1] : null; }
+var COMP_LABEL = {ehl:"EHL", fihpl:"Pro League", nlhk:"Hoofdklasse", hil:"Hockey India League"};
+function compOfPid(pid){ var m = /^(ehl|fihpl|nlhk|hil)-/.exec(pid || ""); return m ? m[1] : null; }
 function matchConcernsMe(m){ return state.pools.indexOf(m.pool) !== -1 || isFav(m.teamA) || isFav(m.teamB); }
 function robotIssues(){
   if(!SNAP.generated) return [];
@@ -4528,7 +4530,7 @@ function robotIssues(){
       if(!c || m.date !== today || hasScore(m) || !kickoff(m) || kickoff(m) > now || !matchConcernsMe(m)) return;
       late[c] = (late[c] || 0) + 1;
     });
-    ["ehl", "fihpl", "nlhk"].forEach(function(c){
+    ["ehl", "fihpl", "nlhk", "hil"].forEach(function(c){
       if(!late[c]) return;
       var why = c === "ehl" && SNAP.ehlStatus && SNAP.ehlStatus.ok === false ? " (site de l'EHL indisponible)"
         : c === "fihpl" && SNAP.fihplStatus && SNAP.fihplStatus.ok === false ? " (site de la FIH indisponible)"
@@ -5675,9 +5677,9 @@ async function init(){
     }
   }
   var joined = await joinFromLink();
-  if(state.room && (state.pools || []).some(function(pid){ return !/^(ehl|fihpl|nlhk)-/.test(pid) && !ALL_POOLS.some(function(x){ return x[0] === pid; }); })) loadSnapshot(false);
+  if(state.room && (state.pools || []).some(function(pid){ return !/^(ehl|fihpl|nlhk|hil)-/.test(pid) && !ALL_POOLS.some(function(x){ return x[0] === pid; }); })) loadSnapshot(false);
   if(state.me && state.players.indexOf(state.me) === -1) state.me = null;
-  if(state.pools.some(function(p){ return /^(ehl|fihpl|nlhk)-/.test(p); }) || (state.me && myFavs().length)) loadSnapshot(false);
+  if(state.pools.some(function(p){ return /^(ehl|fihpl|nlhk|hil)-/.test(p); }) || (state.me && myFavs().length)) loadSnapshot(false);
   if(!state.me && !joined && state.players.length === 1 && !hasPin(state.players[0])) state.me = state.players[0];
   state.weekOffset = currentPronoWeek();
   render();
