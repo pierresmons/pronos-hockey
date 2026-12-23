@@ -1175,6 +1175,9 @@ details.fav-row > summary::-webkit-details-marker{display:none;}
 .fr-grip{flex:none;width:22px;display:flex;align-items:center;justify-content:center;color:var(--ice-faint);touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;}
 .fr-grip::before{content:"\22EE\22EE";letter-spacing:-4px;font-size:15px;}
 details.fav-row > summary .fr-grip{margin:-10px 0 -10px -12px;align-self:stretch;}
+.cr-early{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin:0 0 10px;font-size:13px;line-height:1.4;color:var(--ice-dim);}
+.cr-early b{color:var(--ice);}
+.cr-wait{margin:8px 0 0;}
 .fr-ico{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;background:var(--soft);color:var(--ice-dim);margin:0 6px 0 0;vertical-align:-4px;}
 .sortlist{margin-bottom:22px;}
 .sortlist > .dragging{position:relative;z-index:20;box-shadow:0 10px 24px rgba(0,0,0,.35);opacity:.97;}
@@ -2563,7 +2566,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.30 · 23/12/2026";
+var APP_VERSION = "3.31 · 23/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -4760,8 +4763,9 @@ function teamIndexes(surf){
   });
   var cnt = {};
   Object.keys(T).forEach(function(k){ var t = T[k], c = cnt[t.L.key] = cnt[t.L.key] || {}; c[t.L.r] = (c[t.L.r] || 0) + 1; });
+  var short = [];   /* V3.31 : équipes pas encore classées (moins de 3 matchs joués) */
   Object.keys(T).forEach(function(k){
-    var t = T[k]; if(t.j < 3){ delete T[k]; return; }
+    var t = T[k]; if(t.j < 3){ short.push(t); delete T[k]; return; }
     var c = cnt[t.L.key], lv = Object.keys(c).map(Number).sort(function(a, b){ return a - b; });
     var nat = lv.filter(function(l){ return l < 10; }), natMax = nat.length ? Math.max.apply(null, nat.map(function(l){ return c[l]; })) : 0;
     var gap = t.L.youth && nat.length && lv.some(function(l){ return l >= 10; }) ? natMax : 0;
@@ -4773,7 +4777,7 @@ function teamIndexes(surf){
     var pos = start + (1 - t.p / t.j / 3) * (above + size - start);
     t.idx = Math.max(0, Math.min(100, 100 * (1 - pos / N)));
   });
-  TEAMIDX = {k:key, v:T};
+  TEAMIDX = {k:key, v:T, s:short};
   return T;
 }
 /* Force (moyenne des indices) et Poids (somme) par club, avec les filtres de la page club */
@@ -4788,20 +4792,38 @@ function clubIndexList(surf, forceMin){
   var minT = forceMin && def ? 8 : 1, rows = [];
   Object.keys(by).forEach(function(c){ var L = by[c]; if(L.length < minT) return;
     var s = 0; L.forEach(function(t){ s += t.idx; }); rows.push({club:c, n:L.length, force:s / L.length, poids:s, teams:L}); });
-  return {rows:rows, minT:minT};
+  /* V3.31 (23/12/2026, demande de Piet) : clubs dont aucune équipe n'a encore 3 matchs joués, pour les nommer sous le tableau */
+  var nShort = 0, wait = {};
+  (TEAMIDX.s || []).forEach(function(t){
+    var cl = clubItemClass(t.team, t.pool, t.club); if(!clubPass(cl, t.team, f, true)) return;
+    nShort++; if(!by[t.club]) wait[t.club] = (wait[t.club] || 0) + 1;
+  });
+  var nIn = 0; Object.keys(by).forEach(function(c){ nIn += by[c].length; });
+  return {rows:rows, minT:minT, wait:Object.keys(wait).sort(function(a, b){ return a.localeCompare(b); }), nShort:nShort, nIn:nIn};
 }
 function crSurf(){ return favSurfNow(); }
 function renderClubRanking(){
   var surf = crSurf(), sort = state.crSort || "poids", mine = myClubs();   /* V2.35 : Poids par defaut */
   if(sort === "ppm" || sort === "diff") sort = "poids";
   var R = sort === "pct" ? clubRankList(surf, "pct") : (function(){ var I = clubIndexList(surf, sort === "force"), rows = I.rows.slice();
-    rows.sort(function(a, b){ return b[sort] - a[sort] || b.force - a.force; }); rows.forEach(function(r, i){ r.rank = i + 1; }); return {rows:rows, min:I.minT, idx:true}; })();
+    rows.sort(function(a, b){ return b[sort] - a[sort] || b.force - a.force; }); rows.forEach(function(r, i){ r.rank = i + 1; }); return {rows:rows, min:I.minT, idx:true, wait:I.wait, nShort:I.nShort, nIn:I.nIn}; })();
   var all = clubClassesAll(surf);
   var html = '<h2 class="section-title" style="margin-top:4px;">Classement des clubs</h2>';
   html += clubFilterChips(all);
   if(!state.nav.length) html += '<div class="seg cr-sort">' + [["poids","Poids"],["force","Force"],["pct","% victoires"]].map(function(o){ return '<button class="seg-btn' + (sort === o[0] ? ' on' : '') + '" data-action="cr-sort" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join("") + '</div>';
   if(SNAP.state === "loading" && !R.rows.length) return html + '<p class="points-sub">Chargement des données hockey.be...</p>';
-  if(!R.rows.length) return html + '<p class="points-sub" style="margin:12px 0;">Pas assez de résultats pour ce choix. Change les filtres ci-dessus.</p>';
+  /* V3.31 : début de saison, beaucoup d'équipes sans indice -> le dire au lieu de laisser croire à un oubli */
+  var early = R.idx && R.nShort && R.nShort >= R.nIn;
+  var earlyMsg = early ? '<div class="cr-early"><b>Début de saison.</b> Une équipe n\'entre dans ce classement qu\'après 3 matchs joués. Pour l\'instant ' + R.nIn + ' équipe' + (R.nIn > 1 ? 's' : '') + ' sur ' + (R.nIn + R.nShort) + ' : le classement favorise les clubs qui ont joué plus tôt et reste peu fiable.</div>' : '';
+  html += earlyMsg;
+  var waitHtml = '';
+  if(R.idx && R.wait && R.wait.length){
+    var wm = R.wait.filter(function(c){ return mine.indexOf(c) !== -1; }), wo = R.wait.filter(function(c){ return mine.indexOf(c) === -1; });
+    var names = wm.map(function(c){ return '<b>' + escapeHtml(c) + ' &#9733;</b>'; }).concat(state.crAll ? wo.map(escapeHtml) : []);
+    waitHtml = '<p class="points-sub cr-wait"><b>Pas encore classés</b> (aucune équipe avec 3 matchs joués) : ' + names.join(', ') +
+      (!state.crAll && wo.length ? (names.length ? ' et ' : '') + wo.length + ' autre' + (wo.length > 1 ? 's' : '') + ' club' + (wo.length > 1 ? 's' : '') : '') + '.</p>';
+  }
+  if(!R.rows.length) return html + (early ? waitHtml : '<p class="points-sub" style="margin:12px 0;">Pas assez de résultats pour ce choix. Change les filtres ci-dessus.</p>');
   var n = state.crAll ? R.rows.length : 5, shown = R.rows.slice(0, n);
   var extra = R.rows.filter(function(r){ return r.rank > n && mine.indexOf(r.club) !== -1; });
   var nf = function(x){ return x.toFixed(2).replace(".", ","); };
@@ -4811,6 +4833,7 @@ function renderClubRanking(){
   var head = R.idx ? '<tr><th>#</th><th class="cr-c">Club</th><th>Équipes</th><th>Force</th><th>Poids</th></tr>' : '<tr><th>#</th><th class="cr-c">Club</th><th>J</th><th>V-N-D</th><th>%V</th><th>Pts/m</th></tr>';
   html += '<div class="club-card cr-table"><table>' + head +
     shown.map(line).join("") + (extra.length ? '<tr class="cr-sep"><td colspan="6">&hellip;</td></tr>' + extra.map(line).join("") : '') + '</table></div>';
+  html += waitHtml;
   if(!state.crAll && R.rows.length > n) html += '<button class="btn btn-sm btn-ghost clear-btn" data-action="cr-all">Voir les ' + R.rows.length + ' clubs</button>';
   else if(state.crAll) html += '<button class="btn btn-sm btn-ghost clear-btn" data-action="cr-all">Réduire</button>';
   html += R.idx ? '<p class="points-sub" style="margin:8px 0 0;"><b>Force</b> = niveau moyen des équipes du club ; <b>Poids</b> = somme (qualité et taille). Chaque équipe a un indice de 0 à 100 selon sa division et ses résultats, dans la pyramide belge de sa catégorie (U14 et plus, sans coupes, vétérans ni récréatif). ' + (R.min > 1 ? 'Clubs avec au moins ' + R.min + ' équipes. ' : '') + '&#9733; clubs suivis.</p>'
