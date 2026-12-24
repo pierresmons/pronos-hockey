@@ -1183,6 +1183,7 @@ details.fav-row > summary .fr-grip{margin:-10px 0 -10px -12px;align-self:stretch
 .sec-chev::after{content:"\25BE";}
 .sec-closed .sec-chev::after{content:"\25B8";}
 .sec-n{font-size:12px;font-weight:700;color:var(--ice-dim);background:var(--soft);border-radius:10px;padding:1px 8px;letter-spacing:0;}
+.jr-h{font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--gold);margin:14px 2px 6px;}
 .cr-early{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin:0 0 10px;font-size:13px;line-height:1.4;color:var(--ice-dim);}
 .cr-early b{color:var(--ice);}
 .cr-wait{margin:8px 0 0;}
@@ -2574,7 +2575,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.34 · 24/12/2026";
+var APP_VERSION = "3.35 · 24/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -3212,8 +3213,23 @@ function renderPoolPage(pid){
       return ds.length ? ' <span class="h2-sub">' + ds.map(function(d){ return formatDate(d); }).join(", ") + '</span>' : ''; };
     var lastDay = [], nextDay = [];
     if(state.poolAll){
-      html += '<h2 class="h2" data-col="pool-allres">Tous les résultats (' + played.length + ')</h2>' + (played.length ? rows(played) : '<p class="points-sub">Aucun résultat pour l\'instant.</p>');
-      html += '<h2 class="h2" data-col="pool-allup">Tous les matchs à venir (' + next.length + ')</h2>' + (next.length ? rows(next) : '<p class="points-sub">Aucun match à venir.</p>');
+      /* V3.35 (24/12/2026, demande de Piet) : toute la saison découpée par journée (une journée = une semaine lundi-dimanche).
+         Numéro calculé dans l'ordre des semaines de la poule ; une semaine avec trop peu de matchs (moins de la moitié
+         d'une journée normale) = « Rattrapage », sans numéro. hockey.be ne donne pas le numéro officiel. */
+      var nT = (srcStandings()[pid] || []).length, fullJ = Math.max(1, Math.ceil(Math.floor(nT / 2) / 2));
+      var wc = {}; ms.forEach(function(m){ if(m.date){ var k = weekKey(m.date); wc[k] = (wc[k] || 0) + 1; } });
+      var jn = {}, nJ = 0; Object.keys(wc).sort().forEach(function(k){ if(wc[k] >= fullJ) jn[k] = ++nJ; });
+      var byJ = function(list){
+        var groups = [], cur = null;
+        list.forEach(function(m){ var k = m.date ? weekKey(m.date) : "~"; if(!cur || cur.k !== k){ cur = {k:k, l:[]}; groups.push(cur); } cur.l.push(m); });
+        return groups.map(function(g){
+          var ds = []; g.l.forEach(function(m){ if(m.date && ds.indexOf(m.date) === -1) ds.push(m.date); }); ds.sort();
+          var lab = g.k === "~" ? "Date à fixer" : (jn[g.k] ? "Journée " + jn[g.k] : "Rattrapage") + (ds.length ? " &middot; " + ds.map(function(d){ return formatDate(d); }).join(", ") : "");
+          return '<div class="jr-h">' + lab + '</div>' + rows(g.l);
+        }).join("");
+      };
+      html += '<h2 class="h2" data-col="pool-allres">Tous les résultats (' + played.length + ')</h2>' + (played.length ? byJ(played) : '<p class="points-sub">Aucun résultat pour l\'instant.</p>');
+      html += '<h2 class="h2" data-col="pool-allup">Tous les matchs à venir (' + next.length + ')</h2>' + (next.length ? byJ(next) : '<p class="points-sub">Aucun match à venir.</p>');
     } else {
       /* un match de rattrapage isole ne compte pas comme une journee : on va jusqu'a la premiere semaine "pleine"
          (au moins la moitie des matchs d'une journee normale), en gardant les matchs isoles qui la precedent */
@@ -3233,7 +3249,7 @@ function renderPoolPage(pid){
       html += '<h2 class="h2" data-col="pool-last">Dernière journée' + dayLbl(lastDay) + '</h2>' + (lastDay.length ? rows(lastDay) : '<p class="points-sub">Aucun résultat pour l\'instant.</p>');
       html += '<h2 class="h2" data-col="pool-next">Prochaine journée' + dayLbl(nextDay) + '</h2>' + (nextDay.length ? rows(nextDay) : '<p class="points-sub">Aucun match à venir.</p>');
     }
-    if(state.poolAll || played.length > lastDay.length || next.length > nextDay.length) html += '<button class="btn btn-sm btn-ghost clear-btn" data-action="pool-all">' + (state.poolAll ? 'Revenir aux journées' : 'Voir tous les matchs de la saison') + '</button>';
+    if(state.poolAll || played.length > lastDay.length || next.length > nextDay.length) html += '<button class="btn btn-sm btn-ghost clear-btn sec-stop" data-action="pool-all">' + (state.poolAll ? 'Revenir aux journées' : 'Voir tous les matchs de la saison') + '</button>';
   }
   var stH = standingsTable(pid, "").replace(/<h2 class="section-title"[^>]*>.*?<\/h2>/, "");
   if(stH) html += '<h2 class="h2" data-col="pool-cls">Classement</h2>' + stH;
