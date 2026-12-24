@@ -1175,6 +1175,14 @@ details.fav-row > summary::-webkit-details-marker{display:none;}
 .fr-grip{flex:none;width:22px;display:flex;align-items:center;justify-content:center;color:var(--ice-faint);touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;}
 .fr-grip::before{content:"\22EE\22EE";letter-spacing:-4px;font-size:15px;}
 details.fav-row > summary .fr-grip{margin:-10px 0 -10px -12px;align-self:stretch;}
+.sec-h{display:flex;
+}
+[hidden][data-colhid]{display:none !important;}
+.sec-h{align-items:center;gap:8px;cursor:pointer;-webkit-user-select:none;user-select:none;}
+.sec-chev{margin-left:auto;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--soft);color:var(--ice-dim);font-size:13px;flex:none;}
+.sec-chev::after{content:"\25BE";}
+.sec-closed .sec-chev::after{content:"\25B8";}
+.sec-n{font-size:12px;font-weight:700;color:var(--ice-dim);background:var(--soft);border-radius:10px;padding:1px 8px;letter-spacing:0;}
 .cr-early{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin:0 0 10px;font-size:13px;line-height:1.4;color:var(--ice-dim);}
 .cr-early b{color:var(--ice);}
 .cr-wait{margin:8px 0 0;}
@@ -2566,7 +2574,7 @@ function logoImg(team, cls){
 /* plus de bouton Outdoor / Indoor : les categories indoor portent deja le mot "Indoor" */
 
 /* ===================== v2 : petits morceaux ===================== */
-var APP_VERSION = "3.31 · 23/12/2026";
+var APP_VERSION = "3.34 · 24/12/2026";
 var ICON_CHAT = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-4.6 3.5A.9.9 0 0 1 3 20.8V6a2 2 0 0 1 1-2zm1 2v12.2L8.3 16H20V6H5z"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 5a7 7 0 0 1 6.3 4H15v2h6V5h-2v2.4A9 9 0 1 0 21 12h-2a7 7 0 1 1-7-7z"/></svg>';
 var ICON_GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
@@ -2608,6 +2616,7 @@ function render(){
   else if(state.chatOpen && state.me) html = renderTop(true) + '<div class="content chat-content">' + renderChat() + '</div>';
   else html = renderTop(true) + staleLine() + renderTabs() + '<div class="content">' + renderContent() + '</div>';
   app.innerHTML = html + renderPlayerSheet() + renderInviteSheet() + renderPinSheet() + renderAnnounce() + renderClubDetail();
+  applyCols(app);
   document.querySelectorAll(".chips-scroll").forEach(function(row){
     var act = row.querySelector(".chip2.on");
     if(act && act.offsetLeft + act.offsetWidth > row.clientWidth) row.scrollLeft = act.offsetLeft - 12;
@@ -2917,6 +2926,7 @@ function refreshMatchsBody(){
   if(!box) return render();
   SRC = SNAP.state === "ok" ? mergedExt() : null;
   try{ box.innerHTML = renderMatchsBody(); } finally { SRC = null; }
+  applyCols(box);
   var x = document.querySelector('[data-action="clear-q"]');
   if(x) x.hidden = !(state.q || state.exploreCat);
 }
@@ -2981,7 +2991,7 @@ function renderMatchsBody(){
   pools.sort(function(a, b){ var x = catInfo(poolCat(a)), y = catInfo(poolCat(b)); return x.g - y.g || x.k.localeCompare(y.k) || poolName(a).localeCompare(poolName(b)); });
   /* V3.30 : mêmes cartes que Mes équipes, ordre libre par joueur (sortOrder/<joueur>/pools) */
   var pitems = sortedByOrder(pools.map(function(pid){ return {k:pid, html:poolCard(pid, pid, false)}; }), "pools");
-  html += '<h2 class="h2">Poules de la partie</h2><div class="sortlist" data-sort="pools">' + pitems.map(function(x){ return x.html; }).join("") + '</div>';
+  html += secHead("pools", 'Poules de la partie', pitems.length, "h2", "") + (secClosed("pools") ? '' : '<div class="sortlist" data-sort="pools">' + pitems.map(function(x){ return x.html; }).join("") + '</div>');
   return html;
 }
 /* ===================== Message de l'organisateur ===================== */
@@ -3045,7 +3055,7 @@ function renderCatWeek(cat){
   var blocks = pools.filter(function(p){ return byPool[p[0]]; });
   blocks.forEach(function(p){ total += byPool[p[0]].length; });
   var anyNat = blocks.some(function(p){ return /Nat\./i.test(p[1]); });
-  var html = '<h2 class="h2">Matchs de la semaine' + (total ? ' (' + total + ')' : '') + '</h2>';   /* V3.13 : la semaine se choisit dans la barre fixe */
+  var html = '<h2 class="h2" data-col="cat-week">Matchs de la semaine' + (total ? ' (' + total + ')' : '') + '</h2>';   /* V3.13 : la semaine se choisit dans la barre fixe */
   if(SNAP.state !== "ok" && !total) return html + '<p class="points-sub">' + (SNAP.state === "error" ? 'Données de hockey.be indisponibles pour l\'instant.' : 'Chargement...') + '</p>';
   if(!blocks.length){
     /* semaine vide (vacances...) : proposer la semaine la plus proche avec des matchs */
@@ -3101,7 +3111,7 @@ function renderSearchResults(q){
   var myCats = {}; state.pools.forEach(function(pid){ myCats[poolCat(pid)] = 1; });
   var cats = extCategories().filter(function(c){ return hasAll(c); });
   if(cats.length){
-    html += '<h2 class="h2">Catégories</h2><div class="list">' + cats.map(function(c){
+    html += '<h2 class="h2" data-col="s-cats">Catégories</h2><div class="list">' + cats.map(function(c){
       return '<button class="li" data-action="goto-cat" data-cat="' + escapeHtml(c) + '"><span class="li-t">' + escapeHtml(c) + (myCats[c] ? ' &#9733;' : '') + '</span>' +
         '<span class="li-s">' + extPoolsOf(c).length + ' poule' + (extPoolsOf(c).length > 1 ? "s" : "") + '</span><span class="li-go">&#8250;</span></button>';
     }).join("") + '</div>';
@@ -3153,25 +3163,25 @@ function renderSearchResults(q){
       return '<button class="li" data-action="goto-team" data-team="' + escapeHtml(c.team) + '"><span class="li-t">' + escapeHtml(c.team) + (isFav(c.team) ? ' &#9733;' : '') + '</span>' +
         '<span class="li-s">' + c.pools.map(function(pid){ return escapeHtml(shortPoolName(pid)); }).join(" &middot; ") + '</span><span class="li-go">&#8250;</span></button>';
     }).join("") + '</div>'; };
-  if(combo.length) html += '<h2 class="h2">Équipes (' + combo.length + ')</h2>' + comboList(combo);
+  if(combo.length) html += '<h2 class="h2" data-col="s-teams">Équipes (' + combo.length + ')</h2>' + comboList(combo);
   if(combo2.length){
-    html += '<h2 class="h2">Aussi trouvé dans le nom (' + combo2.length + ')</h2>' + comboList(state.othersAll ? combo2 : combo2.slice(0, 15));
+    html += '<h2 class="h2" data-col="s-also">Aussi trouvé dans le nom (' + combo2.length + ')</h2>' + comboList(state.othersAll ? combo2 : combo2.slice(0, 15));
     if(combo2.length > 15) html += '<button class="btn btn-sm btn-ghost clear-btn" data-action="others-all">' + (state.othersAll ? 'Réduire la liste' : 'Voir les ' + combo2.length + ' équipes') + '</button>';
   }
   if(teams.length){
     var showAll = state.teamSuggAll || teams.length <= 15;
-    html += '<h2 class="h2">Équipes (' + teams.length + ')</h2><div class="team-sugg' + (showAll && teams.length > 15 ? ' team-sugg-all' : '') + '">' + teamSuggHtml(showAll ? teams : teams.slice(0, 15)) + '</div>' +
+    html += '<h2 class="h2" data-col="s-teams">Équipes (' + teams.length + ')</h2><div class="team-sugg' + (showAll && teams.length > 15 ? ' team-sugg-all' : '') + '">' + teamSuggHtml(showAll ? teams : teams.slice(0, 15)) + '</div>' +
       (teams.length > 15 ? '<button class="btn btn-sm btn-ghost clear-btn" data-action="team-sugg-all">' + (showAll ? 'Réduire la liste' : 'Voir les ' + teams.length + ' équipes') + '</button>' : '');
   }
   if(teams.length && others.length){
-    html += '<h2 class="h2">Aussi trouvé dans le nom (' + others.length + ')</h2>';
+    html += '<h2 class="h2" data-col="s-also">Aussi trouvé dans le nom (' + others.length + ')</h2>';
     if(others.length <= 15 || state.othersAll) html += '<div class="team-sugg' + (others.length > 15 ? ' team-sugg-all' : '') + '">' + teamSuggHtml(others) + '</div>';
     if(others.length > 15) html += '<button class="btn btn-sm btn-ghost clear-btn" data-action="others-all">' + (state.othersAll ? 'Masquer' : 'Voir les ' + others.length + ' équipes') + '</button>';
   }
   if(pools.length){
     /* toutes les poules trouvees, rangees par categorie */
     var cur = null;
-    html += '<h2 class="h2">Poules (' + pools.length + ')</h2><div class="list">' + pools.map(function(p){
+    html += '<h2 class="h2" data-col="s-pools">Poules (' + pools.length + ')</h2><div class="list">' + pools.map(function(p){
       var g = poolGroup(p[1]), head = g !== cur ? '<div class="li-h">' + escapeHtml(g) + '</div>' : '';
       cur = g;
       return head + '<button class="li" data-action="goto-pool" data-pool="' + p[0] + '"><span class="li-t">' + escapeHtml(shortPool(p[1]).replace(g + " - ", "").replace(/ - A$/, "")) + (state.pools.indexOf(p[0]) !== -1 ? ' &#9733;' : '') + '</span><span class="li-go">&#8250;</span></button>';
@@ -3194,7 +3204,7 @@ function renderPoolPage(pid){
   if(!state.nav.length) html += dateFilterBar();   /* V3.14 : sinon dans la barre fixe */
   if(state.mWeek !== null){
     var wk = sortMatches(ms.filter(inMWeek));
-    html += '<h2 class="h2">Matchs de la semaine (' + wk.length + ')</h2>' + (wk.length ? '<div class="admin-form row-list">' + wk.map(function(m){ return matchRow(m); }).join("") + '</div>' : '<p class="points-sub">Aucun match cette semaine-la.</p>');
+    html += '<h2 class="h2" data-col="pool-week">Matchs de la semaine (' + wk.length + ')</h2>' + (wk.length ? '<div class="admin-form row-list">' + wk.map(function(m){ return matchRow(m); }).join("") + '</div>' : '<p class="points-sub">Aucun match cette semaine-la.</p>');
   } else {
     /* une journee = un week-end (semaine du lundi au dimanche) : derniere journee jouee et prochaine journee */
     var rows = function(list){ return '<div class="admin-form row-list">' + list.map(function(m){ return matchRow(m); }).join("") + '</div>'; };
@@ -3202,8 +3212,8 @@ function renderPoolPage(pid){
       return ds.length ? ' <span class="h2-sub">' + ds.map(function(d){ return formatDate(d); }).join(", ") + '</span>' : ''; };
     var lastDay = [], nextDay = [];
     if(state.poolAll){
-      html += '<h2 class="h2">Tous les résultats (' + played.length + ')</h2>' + (played.length ? rows(played) : '<p class="points-sub">Aucun résultat pour l\'instant.</p>');
-      html += '<h2 class="h2">Tous les matchs à venir (' + next.length + ')</h2>' + (next.length ? rows(next) : '<p class="points-sub">Aucun match à venir.</p>');
+      html += '<h2 class="h2" data-col="pool-allres">Tous les résultats (' + played.length + ')</h2>' + (played.length ? rows(played) : '<p class="points-sub">Aucun résultat pour l\'instant.</p>');
+      html += '<h2 class="h2" data-col="pool-allup">Tous les matchs à venir (' + next.length + ')</h2>' + (next.length ? rows(next) : '<p class="points-sub">Aucun match à venir.</p>');
     } else {
       /* un match de rattrapage isole ne compte pas comme une journee : on va jusqu'a la premiere semaine "pleine"
          (au moins la moitie des matchs d'une journee normale), en gardant les matchs isoles qui la precedent */
@@ -3220,13 +3230,13 @@ function renderPoolPage(pid){
         return out;
       };
       lastDay = upTo(played); nextDay = next.some(function(m){ return m.date; }) ? upTo(next) : next.slice(0, 8);
-      html += '<h2 class="h2">Dernière journée' + dayLbl(lastDay) + '</h2>' + (lastDay.length ? rows(lastDay) : '<p class="points-sub">Aucun résultat pour l\'instant.</p>');
-      html += '<h2 class="h2">Prochaine journée' + dayLbl(nextDay) + '</h2>' + (nextDay.length ? rows(nextDay) : '<p class="points-sub">Aucun match à venir.</p>');
+      html += '<h2 class="h2" data-col="pool-last">Dernière journée' + dayLbl(lastDay) + '</h2>' + (lastDay.length ? rows(lastDay) : '<p class="points-sub">Aucun résultat pour l\'instant.</p>');
+      html += '<h2 class="h2" data-col="pool-next">Prochaine journée' + dayLbl(nextDay) + '</h2>' + (nextDay.length ? rows(nextDay) : '<p class="points-sub">Aucun match à venir.</p>');
     }
     if(state.poolAll || played.length > lastDay.length || next.length > nextDay.length) html += '<button class="btn btn-sm btn-ghost clear-btn" data-action="pool-all">' + (state.poolAll ? 'Revenir aux journées' : 'Voir tous les matchs de la saison') + '</button>';
   }
   var stH = standingsTable(pid, "").replace(/<h2 class="section-title"[^>]*>.*?<\/h2>/, "");
-  if(stH) html += '<h2 class="h2">Classement</h2>' + stH;
+  if(stH) html += '<h2 class="h2" data-col="pool-cls">Classement</h2>' + stH;
   if(!mineP && state.room) html += '<p style="margin-top:18px;"><button class="btn btn-sm" data-action="ext-follow" data-pool="' + escapeHtml(pid) + '">+ Ajouter cette poule à la partie</button></p>';
   return html;
 }
@@ -3270,14 +3280,15 @@ function renderTeamPage(t, back){
     var tag = '';
     if(state.mWeek !== null){
       var wk = sortMatches(mine.filter(inMWeek));
-      html += '<h2 class="h2">Matchs de la semaine' + tag + ' (' + wk.length + ')</h2>' + (wk.length ? '<div class="admin-form row-list">' + wk.map(function(m){ return matchRow(m, hasScore(m) ? t : null); }).join("") + '</div>' : '<p class="points-sub">Aucun match cette semaine-la.</p>');
+      html += '<h2 class="h2" data-col="team-week">Matchs de la semaine' + tag + ' (' + wk.length + ')</h2>' + (wk.length ? '<div class="admin-form row-list">' + wk.map(function(m){ return matchRow(m, hasScore(m) ? t : null); }).join("") + '</div>' : '<p class="points-sub">Aucun match cette semaine-la.</p>');
     } else {
       var up = sortMatches(mine.filter(function(m){ return !hasScore(m) && (!m.date || m.date >= today); }));
       var played = sortMatches(mine.filter(function(m){ return hasScore(m) || (m.date && m.date < today); })).reverse();
-      html += '<h2 class="h2">À venir' + tag + ' (' + up.length + ')</h2>' + (up.length ? '<div class="admin-form row-list">' + up.slice(0, 10).map(function(m){ return matchRow(m); }).join("") + '</div>' : '<p class="points-sub">Aucun match à venir.</p>');
-      html += '<h2 class="h2">Résultats' + tag + ' (' + played.length + ')</h2>' + (played.length ? '<div class="admin-form row-list">' + played.slice(0, 40).map(function(m){ return matchRow(m, t); }).join("") + '</div>' : '<p class="points-sub">Aucun résultat pour l\'instant.</p>');
+      /* V3.34 (24/12/2026, demande de Piet) : Résultats (plus récent en haut) avant À venir */
+      html += '<h2 class="h2" data-col="team-res">Résultats' + tag + ' (' + played.length + ')</h2>' + (played.length ? '<div class="admin-form row-list">' + played.slice(0, 40).map(function(m){ return matchRow(m, t); }).join("") + '</div>' : '<p class="points-sub">Aucun résultat pour l\'instant.</p>');
+      html += '<h2 class="h2" data-col="team-up">À venir' + tag + ' (' + up.length + ')</h2>' + (up.length ? '<div class="admin-form row-list">' + up.slice(0, 10).map(function(m){ return matchRow(m); }).join("") + '</div>' : '<p class="points-sub">Aucun match à venir.</p>');
     }
-    if(sp) html += '<h2 class="h2">Classement</h2>' + standingsTable(sp, t).replace(/<h2 class="section-title"[^>]*>.*?<\/h2>/, "") +
+    if(sp) html += '<h2 class="h2" data-col="team-cls">Classement</h2>' + standingsTable(sp, t).replace(/<h2 class="section-title"[^>]*>.*?<\/h2>/, "") +
       '<button class="btn btn-sm btn-ghost clear-btn" data-action="goto-pool" data-pool="' + escapeHtml(sp) + '">Voir la poule ' + escapeHtml(shortPoolName(sp)) + ' &#8250;</button>';
     if(sp) html += teamEvolution(t, sp);
   });
@@ -3697,6 +3708,29 @@ function poolCard(pid, k, withNext){
   return cardRow(k, 'data-action="goto-pool" data-pool="' + escapeHtml(pid) + '"', POOL_ICO, shortPoolName(pid), sub || 'pas encore de classement');
 }
 function poolFavRow(pid){ return poolCard(pid, "p:" + pid, true); }
+/* V3.32 (24/12/2026, demande de Piet) : « Mes équipes » et « Poules de la partie » repliables (titre touché).
+   État gardé sur l'appareil : localStorage hb-collapse = {fav:true, pools:true}. */
+function secClosed(k){ try{ return !!(JSON.parse(localStorage.getItem("hb-collapse") || "{}")[k]); }catch(e){ return false; } }
+function secHead(k, title, n, cls, style){
+  var c = secClosed(k);
+  return '<h2 class="' + cls + ' sec-h' + (c ? ' sec-closed' : '') + '"' + (style ? ' style="' + style + '"' : '') + ' data-action="toggle-sec" data-sec="' + k + '" role="button" aria-expanded="' + !c + '">' +
+    title + (c && n ? ' <span class="sec-n">' + n + '</span>' : '') + '<span class="sec-chev" aria-hidden="true"></span></h2>';
+}
+/* V3.33 (24/12/2026, demande de Piet) : même repli pour les autres pages (équipe, poule, recherche, comparaison).
+   Les titres marqués data-col="clé" deviennent repliables ; repliés, tout ce qui suit jusqu'au titre suivant est caché.
+   Une clé par type de section (ex. team-res = « Résultats » de toutes les pages d'équipe) ; ouvert par défaut. */
+function applyCols(root){
+  [].forEach.call((root || document).querySelectorAll("h2[data-col]"), function(h){
+    var k = h.getAttribute("data-col"), c = secClosed(k);
+    if(!h.querySelector(".sec-chev")){ h.insertAdjacentHTML("beforeend", '<span class="sec-chev" aria-hidden="true"></span>'); }
+    h.classList.add("sec-h"); h.classList.toggle("sec-closed", c);
+    h.setAttribute("data-action", "toggle-sec"); h.setAttribute("data-sec", k); h.setAttribute("role", "button"); h.setAttribute("aria-expanded", String(!c));
+    for(var n = h.nextElementSibling; n && n.tagName !== "H2" && !n.classList.contains("sec-stop"); n = n.nextElementSibling){
+      if(c){ if(!n.hasAttribute("data-colhid")){ n.setAttribute("data-colhid", "1"); n.hidden = true; } }
+      else if(n.hasAttribute("data-colhid")){ n.removeAttribute("data-colhid"); n.hidden = false; }
+    }
+  });
+}
 function sortedByOrder(items, list){
   var ord = ((state.sortOrder || {})[state.me] || {})[list] || [];
   var pos = {}; ord.forEach(function(k, i){ pos[k] = i; });
@@ -3729,7 +3763,8 @@ function renderFavBlock(){
     });
   } finally { state.surf = keep; }
   if(!items.length) return myFavs().length ? "" : '<p class="points-sub fav-tip">Astuce : ouvrez la fiche d\'une équipe et touchez &#9734; pour la suivre ici dans &laquo; Mes équipes &raquo;.</p>';
-  var html = '<h2 class="section-title" style="font-size:18px;margin-top:4px;">Mes équipes &#9733;</h2>';
+  var html = secHead("fav", 'Mes équipes &#9733;', items.length, "section-title", "font-size:18px;margin-top:4px;");
+  if(secClosed("fav")) return html;
   if(hidden) html += '<p class="points-sub" style="margin:0 0 8px;">' + hidden + ' équipe' + (hidden > 1 ? 's' : '') + ' sans match ' + (fs === "in" ? "indoor" : "outdoor") + ' cette saison.</p>';
   if(SNAP.state === "loading") html += '<p class="points-sub" style="margin:0 0 8px;">Chargement des données hockey.be...</p>';
   html += '<div class="sortlist fav-grid" data-sort="fav">' + sortedByOrder(items, "fav").map(function(x){ return x.html; }).join("") + '</div>';
@@ -5005,6 +5040,7 @@ var ACTIONS = {
   "club-detail-team": function(el){ state.clubDetail = null; openTeam(el.getAttribute("data-team")); },
   "clubrank-open": function(){ pushNav(); state.tab = "matchs"; state.mview = {type:"clubrank"}; state.crAll = false; loadSnapshot(false); render(); window.scrollTo(0, 0); },
   "cr-sort": function(el){ state.crSort = el.getAttribute("data-v"); render(); },
+  "toggle-sec": function(el){ var k = el.getAttribute("data-sec"), o = {}; try{ o = JSON.parse(localStorage.getItem("hb-collapse") || "{}"); }catch(e){} o[k] = !o[k]; try{ localStorage.setItem("hb-collapse", JSON.stringify(o)); }catch(e){} render(); },
   "cr-all": function(){ state.crAll = !state.crAll; render(); },
   "club-cmp": function(el){ pushNav(); state.mview = {type:"clubcmp", id:el.getAttribute("data-club"), other:null}; state.cmpQ = ""; loadSnapshot(false); render(); window.scrollTo(0, 0); },
   "cmp-pick": function(el){ state.mview.other = el.getAttribute("data-club"); state.cmpQ = ""; render(); },
@@ -5591,7 +5627,7 @@ function renderTeamCompare(t){
   html += '</div>';
   /* face-a-face */
   var h2h = sortMatches(A.list.filter(function(m){ return m.teamA === other || m.teamB === other; }));
-  html += '<h2 class="h2">Face à face</h2>' + (h2h.length ? '<div class="admin-form row-list">' + h2h.map(function(m){ return matchRow(m, t); }).join("") + '</div>' : '<p class="points-sub">Pas de confrontation cette saison.</p>');
+  html += '<h2 class="h2" data-col="cmp-h2h">Face à face</h2>' + (h2h.length ? '<div class="admin-form row-list">' + h2h.map(function(m){ return matchRow(m, t); }).join("") + '</div>' : '<p class="points-sub">Pas de confrontation cette saison.</p>');
   /* adversaires communs */
   var oppOf = function(o, me){ var r = {}; o.list.forEach(function(m){ var home = m.teamA === me, op = home ? m.teamB : m.teamA, gf = home ? m.scoreA : m.scoreB, ga = home ? m.scoreB : m.scoreA;
     (r[op] = r[op] || []).push({gf:gf, ga:ga, pts:gf > ga ? 3 : (gf === ga ? 1 : 0)}); }); return r; };
@@ -5602,15 +5638,15 @@ function renderTeamCompare(t){
     var cell = function(L){ return L.map(function(x){ return '<b class="' + (x.pts === 3 ? 'tc-w' : (x.pts ? 'tc-n' : 'tc-l')) + '">' + x.gf + '-' + x.ga + '</b>'; }).join(" "); };
     var rows = com.map(function(o){ oa[o].forEach(function(x){ pa += x.pts; }); ob[o].forEach(function(x){ pb += x.pts; });
       return '<div class="tc-co"><span>' + escapeHtml(short(o)) + '</span><span>' + cell(oa[o]) + '</span><span>' + cell(ob[o]) + '</span></div>'; }).join("");
-    html += '<h2 class="h2">Adversaires communs (' + com.length + ')</h2><div class="admin-form tc-card"><div class="tc-co tc-h"><span>Adversaire</span><span>' + escapeHtml(short(t)) + '</span><span>' + escapeHtml(short(other)) + '</span></div>' + rows +
+    html += '<h2 class="h2" data-col="cmp-common">Adversaires communs (' + com.length + ')</h2><div class="admin-form tc-card"><div class="tc-co tc-h"><span>Adversaire</span><span>' + escapeHtml(short(t)) + '</span><span>' + escapeHtml(short(other)) + '</span></div>' + rows +
       '<p class="tc-sum">Points contre ces ' + com.length + ' équipes : <b' + (pa > pb ? ' class="pm-best"' : '') + '>' + escapeHtml(short(t)) + ' ' + pa + '</b> &middot; <b' + (pb > pa ? ' class="pm-best"' : '') + '>' + escapeHtml(short(other)) + ' ' + pb + '</b></p></div>';
-  } else html += '<h2 class="h2">Adversaires communs</h2><p class="points-sub">Aucun adversaire commun cette saison' + (A.pool !== B.pool ? ' (divisions différentes : l\'indice de niveau sert de comparaison).' : '.') + '</p>';
+  } else html += '<h2 class="h2" data-col="cmp-common">Adversaires communs</h2><p class="points-sub">Aucun adversaire commun cette saison' + (A.pool !== B.pool ? ' (divisions différentes : l\'indice de niveau sert de comparaison).' : '.') + '</p>';
   /* si elles se rencontraient (meme poule seulement : meme calcul que l'avant-match) */
   if(A.pool && A.pool === B.pool){
     var played = poolPlayed(A.pool), P = pmBlend({teamA:t, teamB:other, pool:A.pool}, played, pmTeamStats(t, played), pmTeamStats(other, played));
     if(P){
       var w = Math.round(100 * P.w), d = Math.round(100 * P.d), l = 100 - w - d;
-      html += '<h2 class="h2">Si ' + escapeHtml(t) + ' recevait</h2><div class="admin-form tc-card"><div class="pm-prob"><div style="width:' + w + '%;background:#3f8f57">' + w + ' %</div><div style="width:' + d + '%;background:#4d6178">' + d + ' %</div><div style="width:' + l + '%;background:#b33d3f">' + l + ' %</div></div>' +
+      html += '<h2 class="h2" data-col="cmp-si">Si ' + escapeHtml(t) + ' recevait</h2><div class="admin-form tc-card"><div class="pm-prob"><div style="width:' + w + '%;background:#3f8f57">' + w + ' %</div><div style="width:' + d + '%;background:#4d6178">' + d + ' %</div><div style="width:' + l + '%;background:#b33d3f">' + l + ' %</div></div>' +
         '<div class="pm-leg"><span>' + escapeHtml(t) + '</span><span>nul</span><span>' + escapeHtml(other) + '</span></div>' +
         '<p class="points-sub" style="margin:6px 0 0;">Scores les plus probables : ' + P.top.map(function(x){ return x[0] + '-' + x[1] + ' (' + Math.round(100 * x[2]) + ' %)'; }).join(", ") + '. Même calcul que l\'avant-match.</p></div>';
     }
