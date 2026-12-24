@@ -354,6 +354,29 @@ def pool_of(level, a, b, pair, by_team, surf):
     return next(iter(cand)) if len(cand) == 1 else (None if not cand else "?")
 
 
+CATCHUP_DAYS = 21   # 24/12/2026 : rattrapage automatique jusqu'a 3 semaines en arriere
+
+
+def catchup_from(old, today):
+    """24/12/2026 (panne hockey.be du 19-23/12) : la lecture groupee ne remonte qu'a J-3. Si un jour plus ancien
+    (jusqu'a 3 semaines) a encore beaucoup de matchs passes sans score (au moins 20 et 80 % du jour : un jour normal en a 20 à 30 %), la lecture
+    groupee commence a ce jour-la. Retour : date de debut, ou None si rien a rattraper."""
+    if not old:
+        return None
+    pools = old.get("pools") or []
+    lo, hi = (today - dt.timedelta(days=CATCHUP_DAYS)).isoformat(), (today - dt.timedelta(days=BULK_BEFORE)).isoformat()
+    tot, miss = {}, {}
+    for m in old.get("matches") or []:
+        d = m[1]
+        if not d or not (lo <= d < hi) or not pools[m[0]][0].isdigit():
+            continue
+        tot[d] = tot.get(d, 0) + 1
+        if m[5] is None:
+            miss[d] = miss.get(d, 0) + 1
+    days = sorted(d for d, n in miss.items() if n >= 20 and n >= 0.8 * tot[d])
+    return days[0] if days else None
+
+
 def bulk_read(old, d_from, d_to, only=None, surfs=("out", "in")):
     """Tous les matchs entre deux dates, ranges par poule -> {poule: (programme, resultats)}"""
     pair, by_team = team_index(old, only)
@@ -964,7 +987,12 @@ def main():
     today = dt.datetime.now(BXL).date()
     today_s = today.isoformat()
     # 26/11/2026 : d'abord la lecture groupee (quelques demandes pour tous les matchs de J-3 a J+10)...
-    bulk = bulk_read(old, (today - dt.timedelta(days=BULK_BEFORE)).isoformat(), (today + dt.timedelta(days=BULK_AFTER)).isoformat())
+    d_from = (today - dt.timedelta(days=BULK_BEFORE)).isoformat()
+    cu = catchup_from(old, today)
+    if cu:
+        print(f"Rattrapage : des matchs sans score depuis le {cu}, lecture groupee a partir de ce jour", file=sys.stderr)
+        d_from = cu
+    bulk = bulk_read(old, d_from, (today + dt.timedelta(days=BULK_AFTER)).isoformat())
     print(f"Lecture groupee : {BULK['req']} demande(s) ({BULK['err']} en echec), {BULK['rows']} matchs, {BULK['ok']} ranges dans "
           f"{len(bulk)} poules, {BULK['unknown']} sans poule connue, {BULK['ambiguous']} ambigus", file=sys.stderr)
     if BULK["req"] and BULK["err"] * 2 <= BULK["req"]:
